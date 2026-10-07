@@ -1,15 +1,29 @@
 # CSCE 435 Group project
 
 ## 0. Group number:
+Group 19, Section 500
 
 ## 1. Group members:
 
-1. First
-2. Second
-3. Third
-4. Fourth
+1. Brook Asnake
+2. Pranav Harwadekar
+3. Matthew Huang
+4. Philipp Zhuravlev
 
 ## 2. Project topic (e.g., parallel sorting algorithms)
+
+### Team Communication
+
+We will use Slack as our communication channel for sharing the status of our work and coordination of our implementation. For our code development, analysis notebook files, and updating our Report.md file, we will use our project repository. Our group members will implement their respective algorithms and perform testing on them.
+
+### Algorithm Assignments
+
+| Member | Algorithm |
+| --- | --- |
+| Brook Asnake | Radix Sort |
+| Pranav Harwadekar | Bitonic Sort |
+| Matthew Huang | |
+| Philipp Zhuravlev | |
 
 ### 2a. Brief project description (what algorithms will you be comparing and on what architectures)
 
