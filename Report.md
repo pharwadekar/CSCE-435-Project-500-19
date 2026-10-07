@@ -27,14 +27,85 @@ We will use Slack as our communication channel for sharing the status of our wor
 
 ### 2a. Brief project description (what algorithms will you be comparing and on what architectures)
 
-- Bitonic Sort:
+- Bitonic Sort: Every rank sorts its own data and shares it with other ranks, taking the minimum or maximum data. This process continues until the entire data gets sorted among all ranks.
 - Sample Sort:
 - Merge Sort:
 - Radix Sort:
 
 ### 2b. Pseudocode for each parallel algorithm
+        - For MPI programs, include MPI calls you will use to coordinate between processes
 
-- For MPI programs, include MPI calls you will use to coordinate between processes
+For all the implementations 
+- N is the total number of elements.
+- P is the number of MPI ranks.
+- rank is the current process rank.
+- Each rank initially holds N/P elements.
+- All required input sizes are divisible by the required rank counts.
+
+#### Common MPI Setup and Coordination
+All four sorting algorithms will use MPI_Init to initialize MPI, MPI_Comm_rank to identify each process, and MPI_Comm_size to determine the total number of processes. Each process will generate its assigned portion of the input, and MPI_Barrier will synchronize processes before timing the sorting algorithm. During sorting, each implementation will use the communication calls described in its pseudocode, such as MPI_Sendrecv for bitonic sort, MPI_Alltoallv for sample and radix sort, and MPI_Send and MPI_Recv for merge sort. After sorting, MPI_Allgather will collect block boundaries to check global ordering, and MPI_Allreduce will combine correctness results across processes. Finally, MPI_Finalize will end MPI execution.
+
+#### Bitonic Sort — Pranav Harwadekar
+
+```text
+MPI_Init()
+MPI_Comm_rank(MPI_COMM_WORLD, &rank)
+MPI_Comm_size(MPI_COMM_WORLD, &P)
+
+Read input size N and input type
+local_size = N/P
+Generate local_array with local_size elements
+Allocate received_array with local_size elements
+
+MPI_Barrier(MPI_COMM_WORLD)
+
+Sort local_array in ascending order
+
+for group_size = 2; group_size <= P; group_size *= 2:
+
+    Divide ranks into consecutive groups of group_size
+    Set alternating groups to ascending and descending order,
+    starting with ascending
+
+    for distance = group_size/2; distance >= 1; distance /= 2:
+
+        Within each consecutive block of 2*distance ranks:
+            Pair each rank in the first half with
+            the rank distance positions above it
+
+        partner = this rank's paired process
+
+        MPI_Sendrecv(
+            local_array, local_size, MPI_INT32_T, partner, 0,
+            received_array, local_size, MPI_INT32_T, partner, 0,
+            MPI_COMM_WORLD, MPI_STATUS_IGNORE
+        )
+
+        merged_array = merge both arrays in ascending order
+
+        if the group's direction is ascending:
+            if rank < partner:
+                Keep the smaller half in local_array
+            else:
+                Keep the larger half in local_array
+        else:
+            if rank < partner:
+                Keep the larger half in local_array
+            else:
+                Keep the smaller half in local_array
+
+Check that local_array is sorted
+MPI_Allgather() to collect each rank's first and last values
+Check ordering between consecutive rank blocks
+MPI_Allreduce() with MPI_LAND to combine correctness results
+
+Save Caliper measurements and Adiak metadata
+MPI_Finalize()
+```
+
+#### Sample Sort
+#### Merge Sort
+#### Radix Sort
 
 ### 2c. Evaluation plan - what and how will you measure and compare
 
