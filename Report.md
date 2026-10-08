@@ -29,7 +29,7 @@ We will use Slack as our communication channel for sharing the status of our wor
 
 - Bitonic Sort: Every rank sorts its own data and shares it with other ranks, taking the minimum or maximum data. This process continues until the entire data gets sorted among all ranks.
 - Sample Sort: A random sample of `p-1` elements is sorted. These will act as splitters/pivots that divide the data into `p` buckets. Each rank locally sorts (quicksort) its assigned bucket. Finally, the buckets are combined into the sorted data.
-- Merge Sort:
+- Merge Sort: Each rank sorts its own elements (size N/P), then ranks merge their sorted blocks in pairs. Each round halves the number of active ranks and doubles the block size, until rank 0 holds all N elements in sorted order.
 - Radix Sort:
 
 ### 2b. Pseudocode for each parallel algorithm
@@ -43,7 +43,7 @@ For all the implementations
 - All required input sizes are divisible by the required rank counts.
 
 #### Common MPI Setup and Coordination
-All four sorting algorithms will use MPI_Init to initialize MPI, MPI_Comm_rank to identify each process, and MPI_Comm_size to determine the total number of processes. Each process will generate its assigned portion of the input, and MPI_Barrier will synchronize processes before timing the sorting algorithm. During sorting, each implementation will use the communication calls described in its pseudocode, such as MPI_Sendrecv for bitonic sort, MPI_Alltoallv for sample and radix sort, and MPI_Send and MPI_Recv for merge sort. After sorting, MPI_Allgather will collect block boundaries to check global ordering, and MPI_Allreduce will combine correctness results across processes. Finally, MPI_Finalize will end MPI execution.
+All four sorting algorithms will use MPI_Init to initialize MPI, MPI_Comm_rank to identify each process, and MPI_Comm_size to determine the total number of processes. Each process will generate its assigned portion of the input, and MPI_Barrier will synchronize processes before timing the sorting algorithm. During sorting, each implementation will use the communication calls described in its pseudocode, such as MPI_Sendrecv for bitonic sort, MPI_Alltoallv for sample and radix sort, and MPI_Send and MPI_Recv for merge sort. After sorting, MPI_Allgather will collect block boundaries to check global ordering, and MPI_Allreduce will combine correctness results across processes. Note that merge sort does not need MPI_Allgather and MPI_Allreduce, as rank 0 ends up holding the entire array and checks it directly. Finally, MPI_Finalize will end MPI execution.
 
 #### Bitonic Sort — Pranav Harwadekar
 
@@ -165,7 +165,46 @@ MPI_Allreduce(local_correct, global_correct, MPI_LAND)
 
 MPI_Finalize()
 ```
-#### Merge Sort
+#### Merge Sort - Philipp Zhuravlev
+```
+MPI_Init()
+MPI_Comm_rank(MPI_COMM_WORLD, &rank)
+MPI_Comm_size(MPI_COMM_WORLD, &P)
+
+local_size = N/P
+local_data = generate local_size elements of the input type
+
+MPI_Barrier(MPI_COMM_WORLD) // sync
+
+sort local_data in ascending order
+current_size = local_size // grows each merge
+
+// merge sorted blocks in pairs
+for step = 1; step < P; step *= 2:
+
+    if rank % (2*step) == 0:
+        // receiver: get partner's sorted block and merge
+        partner = rank + step
+        allocate received_data with current_size elements
+        MPI_Recv(received_data, current_size, MPI_INT32_T,
+                 partner, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE)
+        local_data = merge local_data and received_data in ascending order
+        current_size = current_size * 2
+
+    else:
+        // sender: send block to partner
+        partner = rank - step
+        MPI_Send(local_data, current_size, MPI_INT32_T,
+                 partner, 0, MPI_COMM_WORLD)
+        break
+
+if rank == 0: // holds entire order
+    check that local_data is sorted
+
+save caliper measurements and adiak metadata
+MPI_Finalize()
+```
+
 #### Radix Sort
 
 ### 2c. Evaluation plan - what and how will you measure and compare
