@@ -218,77 +218,44 @@ MPI_Comm_size(MPI_COMM_WORLD, &P)
 
 Read input size N and input type
 local_size = N/P
-BITS = 8
-R = 2^BITS
-NUM_PASSES = 32 / BITS
-
-Allocate:
-local_hist[R], all_hists[P][R]
-send_vals, send_pos (local_size each)
-recv_vals, recv_pos (local_size each)
-send_counts[P], recv_counts[P], send_displs[P], recv_displs[P]
+local_array = generate local_size elements of the input type
 
 MPI_Barrier(MPI_COMM_WORLD)
 
-for pass = 0; pass < NUM_PASSES; pass++:
-    shift = pass * BITS
+for each digit pass:
 
-    local_hist[0..R-1] = 0
-    for each x in local_array:
-        digit = (x >> shift) & (R - 1)
-        local_hist[digit]++
+    local_counts = count frequency of each digit in local_array
 
-    MPI_Allgather(
-        local_hist, R, MPI_INT,
-        all_hists, R, MPI_INT,
-        MPI_COMM_WORLD
-    )
+    # Share freq across all ranks to global 
+    MPI_Allgather(local_counts, all_counts, ...)
 
-    running = 0
-    for d = 0; d < R; d++:
-        for r = 0; r < P; r++:
-            start[r][d] = running
-            running += all_hists[r][d]
+    start_positions = compute prefix sums over all_counts
 
-    next_pos[0..R-1] = start[rank][0..R-1]
-    send_counts[0..P-1] = 0
-    for each x in local_array:
-        digit = (x >> shift) & (R - 1)
-        pos = next_pos[digit]++
-        dest = pos / local_size
-        send_counts[dest]++
-        Record (x, pos) with its destination dest
+    # Map each local element to its target global position and owning rank
+    for each element in local_array:
+        pos = get next global position for element's digit
+        dest_rank = pos / local_size
+        add (element, pos) to send bucket for dest_rank
 
-    Group (x, pos) by destination rank into send_vals and send_pos
-    Calc send_displs from send_counts
+    send_counts = sizes of each destination bucket
 
-    MPI_Alltoall(
-        send_counts, 1, MPI_INT,
-        recv_counts, 1, MPI_INT,
-        MPI_COMM_WORLD
-    )
-    
-    Calc recv_displs from recv_counts
+    # Send bucket sizes so each rank knows how many elements it will get
+    MPI_Alltoall(send_counts, recv_counts, ...)
 
-    MPI_Alltoallv(
-        send_vals, send_counts, send_displs, MPI_UINT32_T,
-        recv_vals, recv_counts, recv_displs, MPI_UINT32_T,
-        MPI_COMM_WORLD
-    )
-    MPI_Alltoallv(
-        send_pos, send_counts, send_displs, MPI_UINT32_T,
-        recv_pos, recv_counts, recv_displs, MPI_UINT32_T,
-        MPI_COMM_WORLD
-    )
+    # Send elements and their target positions to their ranks
+    MPI_Alltoallv(send_elements, send_counts, recv_counts, ...)
+    MPI_Alltoallv(send_positions, send_counts, recv_counts, ...)
 
-    for i = 0; i < local_size; i++:
-        local_array[recv_pos[i] - rank * local_size] = recv_vals[i]
+    # Place each element  into its local position
+    for each received (element, pos):
+        local_array[pos - rank * local_size] = element
 
+# Check that local_array is sorted
+MPI_Allgather() to collect rank boundaries
+Check ordering between consecutive rank blocks
+MPI_Allreduce() with MPI_LAND to combine correctness results
 
-Check if array is sorted
-MPI_Allgather()
-MPI_Allreduce() 
-
+Save Caliper measurements and Adiak metadata
 MPI_Finalize()
 ```
 
