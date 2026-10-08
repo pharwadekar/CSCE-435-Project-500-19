@@ -170,9 +170,39 @@ MPI_Finalize()
 
 ### 2c. Evaluation plan - what and how will you measure and compare
 
-- Input sizes, Input types
-- Strong scaling (same problem size, increase number of processors/nodes)
-- Weak scaling (increase problem size, increase number of processors)
+The four sorting algorithms will be evaluated under identical input conditions and performance criteria.
+
+#### Input Sizes and Types
+
+- **Input sizes:** 2^16, 2^18, 2^20, 2^22, 2^24, 2^26, and 2^28 elements.
+- **Input types:** Sorted, Random, ReverseSorted, and 1% perturbed.
+- **MPI processes:** 2, 4, 8, 16, 32, 64, 128, 256, 512, and 1024.
+
+Each implementation will use the same datasets, random seeds, and datatype.
+
+#### Strong Scaling
+
+The input sizes will remain constant while the number of MPI processes increases. The speed and relative speedups will be measured relative to the run on two processes. This will measure the ability of each algorithm to benefit from additional processes and where it is constrained by communications costs.
+
+#### Weak Scaling
+
+Input size and the number of MPI processes will both increase, but the number of elements per process will be kept constant. Each configuration provides 2^15 elements per process:
+ion.
+
+| MPI Processes | Total Input Size |
+| --- | --- |
+| 2 | 2^16 |
+| 8 | 2^18 |
+| 32 | 2^20 |
+| 128 | 2^22 |
+| 512 | 2^24 |
+
+We will do this comparison of each of the algorithms and inputs based on the size of the problem and number of processes.
+
+#### Measurements and Comparison
+
+Using Caliper, we will measure the following parameters: time taken by the total program execution (main), time taken by sorting and processing of the data (comp_large), and time taken for communication between processes (comm). We will take into account the minimum, maximum, mean, sum, and variance of process times. We will use the slowest process time to normalize our plots and give separate values for the sum of process times and time elapsed. The tests will be performed thrice for each algorithm, and we will calculate the mean after verifying the correctness of the output values.
+
 
 ### 3a. Caliper instrumentation
 
