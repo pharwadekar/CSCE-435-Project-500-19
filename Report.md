@@ -30,7 +30,7 @@ We will use Slack as our communication channel for sharing the status of our wor
 - Bitonic Sort: Every rank sorts its own data and shares it with other ranks, taking the minimum or maximum data. This process continues until the entire data gets sorted among all ranks.
 - Sample Sort: A random sample of `p-1` elements is sorted. These will act as splitters/pivots that divide the data into `p` buckets. Each rank locally sorts (quicksort) its assigned bucket. Finally, the buckets are combined into the sorted data.
 - Merge Sort:
-- Radix Sort:
+- Radix Sort: For each digit, each rank creates a local frequency and share them globally to create the global prefix sum which are used as starting positions. Then we go through this prefix sum to find what position to place each element, which gives us a sorted list at the end.
 
 ### 2b. Pseudocode for each parallel algorithm
         - For MPI programs, include MPI calls you will use to coordinate between processes
@@ -166,7 +166,89 @@ MPI_Allreduce(local_correct, global_correct, MPI_LAND)
 MPI_Finalize()
 ```
 #### Merge Sort
-#### Radix Sort
+
+#### Radix Sort — Brook Asnake
+
+```text
+MPI_Init()
+MPI_Comm_rank(MPI_COMM_WORLD, &rank)
+MPI_Comm_size(MPI_COMM_WORLD, &P)
+
+Read input size N and input type
+local_size = N/P
+BITS = 8
+R = 2^BITS
+NUM_PASSES = 32 / BITS
+
+Allocate:
+local_hist[R], all_hists[P][R]
+send_vals, send_pos (local_size each)
+recv_vals, recv_pos (local_size each)
+send_counts[P], recv_counts[P], send_displs[P], recv_displs[P]
+
+MPI_Barrier(MPI_COMM_WORLD)
+
+for pass = 0; pass < NUM_PASSES; pass++:
+    shift = pass * BITS
+
+    local_hist[0..R-1] = 0
+    for each x in local_array:
+        digit = (x >> shift) & (R - 1)
+        local_hist[digit]++
+
+    MPI_Allgather(
+        local_hist, R, MPI_INT,
+        all_hists, R, MPI_INT,
+        MPI_COMM_WORLD
+    )
+
+    running = 0
+    for d = 0; d < R; d++:
+        for r = 0; r < P; r++:
+            start[r][d] = running
+            running += all_hists[r][d]
+
+    next_pos[0..R-1] = start[rank][0..R-1]
+    send_counts[0..P-1] = 0
+    for each x in local_array:
+        digit = (x >> shift) & (R - 1)
+        pos = next_pos[digit]++
+        dest = pos / local_size
+        send_counts[dest]++
+        Record (x, pos) with its destination dest
+
+    Group (x, pos) by destination rank into send_vals and send_pos
+    Calc send_displs from send_counts
+
+    MPI_Alltoall(
+        send_counts, 1, MPI_INT,
+        recv_counts, 1, MPI_INT,
+        MPI_COMM_WORLD
+    )
+    
+    Calc recv_displs from recv_counts
+
+    MPI_Alltoallv(
+        send_vals, send_counts, send_displs, MPI_UINT32_T,
+        recv_vals, recv_counts, recv_displs, MPI_UINT32_T,
+        MPI_COMM_WORLD
+    )
+    MPI_Alltoallv(
+        send_pos, send_counts, send_displs, MPI_UINT32_T,
+        recv_pos, recv_counts, recv_displs, MPI_UINT32_T,
+        MPI_COMM_WORLD
+    )
+
+    for i = 0; i < local_size; i++:
+        local_array[recv_pos[i] - rank * local_size] = recv_vals[i]
+
+
+Check if array is sorted
+MPI_Allgather()
+MPI_Allreduce() 
+
+MPI_Finalize()
+```
 
 ### 2c. Evaluation plan - what and how will you measure and compare
 
