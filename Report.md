@@ -22,13 +22,13 @@ We will use Slack as our communication channel for sharing the status of our wor
 | --- | --- |
 | Brook Asnake | Radix Sort |
 | Pranav Harwadekar | Bitonic Sort |
-| Matthew Huang | |
-| Philipp Zhuravlev | |
+| Matthew Huang | Sample Sort |
+| Philipp Zhuravlev | Merge Sort |
 
 ### 2a. Brief project description (what algorithms will you be comparing and on what architectures)
 
 - Bitonic Sort: Every rank sorts its own data and shares it with other ranks, taking the minimum or maximum data. This process continues until the entire data gets sorted among all ranks.
-- Sample Sort:
+- Sample Sort: A random sample of `p-1` elements is sorted. These will act as splitters/pivots that divide the data into `p` buckets. Each rank locally sorts (quicksort) its assigned bucket. Finally, the buckets are combined into the sorted data.
 - Merge Sort:
 - Radix Sort:
 
@@ -103,7 +103,68 @@ Save Caliper measurements and Adiak metadata
 MPI_Finalize()
 ```
 
-#### Sample Sort
+#### Sample Sort - Matthew Huang
+```
+int N = size of array
+int P = number of processors
+int rank
+
+MPI_Init()
+MPI_Comm_rank(MPI_COMM_WORLD, &rank)
+MPI_Comm_size(MPI_COMM_WORLD, &P)
+
+# Generate local portion of input
+local_data = generate N/P random elements
+
+# Select local samples
+local_samples = select samples from local_data
+
+# Collect samples on rank 0
+MPI_Gather(local_samples, all_samples, ...)
+
+if rank == 0:
+    sort all_samples
+    pivots = choose P-1 pivots
+
+# Give every process the pivots
+MPI_Bcast(pivots, ...)
+
+# Divide local data into P buckets
+for each element in local_data:
+    determine bucket using pivots
+    add element to bucket
+
+# Determine how many elements are in each bucket
+send_counts = sizes of buckets
+
+# Exchange bucket sizes
+MPI_Alltoall(send_counts, recv_counts, ...)
+
+# Send each bucket to its corresponding rank
+MPI_Alltoallv(
+    buckets,
+    send_counts,
+    recv_counts,
+    ...
+)
+
+# Sort the bucket received by this rank
+sort received_data with quicksort
+
+# Check global ordering
+local_min = minimum(received_data)
+local_max = maximum(received_data)
+
+MPI_Allgather(local_min, all_mins, ...)
+MPI_Allgather(local_max, all_maxs, ...)
+
+local_correct = check that rank boundaries are ordered
+
+# Combine correctness results
+MPI_Allreduce(local_correct, global_correct, MPI_LAND)
+
+MPI_Finalize()
+```
 #### Merge Sort
 #### Radix Sort
 
