@@ -395,6 +395,27 @@ They will show up in the `Thicket.metadata` if the caliper file is read into Thi
 
 ### **See the `Builds/` directory to find the correct Caliper configurations to get the performance metrics.** They will show up in the `Thicket.dataframe` when the Caliper file is read into Thicket.
 
+### 3c. Calltrees
+
+#### Merge Sort
+Run on: N = 2^20, P = 4, Random, Avg time/rank (sec).
+```
+0.116 main
+├─ 0.005 data_init_runtime
+├─ 0.005 comm
+│  ├─ 0.001 MPI_Barrier
+│  └─ 0.004 comm_large
+│     ├─ 0.001 MPI_Recv
+│     └─ 0.004 MPI_Send
+├─ 0.101 comp
+│  └─ 0.101 comp_large
+└─ 0.001 correctness_check
+0.000 MPI_Finalize
+0.000 MPI_Initialized
+0.000 MPI_Finalized
+0.071 MPI_Comm_dup
+```
+
 ## 4. Performance evaluation
 
 Include detailed analysis of computation performance, communication performance.
