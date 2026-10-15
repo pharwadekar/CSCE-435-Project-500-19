@@ -1,0 +1,37 @@
+Run on: N = 1048576, P = 4, Random, Avg time/rank (sec).
+Profile: `bitonic_sort-1048576-4-Random-strong-20156972.cali`.
+
+  _____ _     _      _        _   
+ |_   _| |__ (_) ___| | _____| |_ 
+   | | | '_ \| |/ __| |/ / _ \ __|
+   | | | | | | | (__|   <  __/ |_ 
+   |_| |_| |_|_|\___|_|\_\___|\__|  v2026.1.1
+
+0.073 MPI_Comm_dup
+0.000 MPI_Finalize
+0.000 MPI_Finalized
+0.000 MPI_Initialized
+0.030 main
+├─ 0.003 comm
+│  ├─ 0.001 comm_large
+│  │  └─ 0.001 MPI_Sendrecv
+│  └─ 0.001 comm_small
+│     ├─ 0.000 MPI_Allgather
+│     ├─ 0.000 MPI_Allreduce
+│     └─ 0.001 MPI_Barrier
+├─ 0.021 comp
+│  ├─ 0.021 comp_large
+│  └─ 0.000 comp_small
+├─ 0.000 correctness_check
+└─ 0.006 data_init_runtime
+
+Legend (Metric: Avg time/rank Min: 0.00 Max: 0.07 indices: {'profile': np.int64(17573347690545)})
+█ 0.07 - 0.07
+█ 0.05 - 0.07
+█ 0.04 - 0.05
+█ 0.02 - 0.04
+█ 0.01 - 0.02
+█ 0.00 - 0.01
+
+name User code    ◀  Only in left graph    ▶  Only in right graph
+

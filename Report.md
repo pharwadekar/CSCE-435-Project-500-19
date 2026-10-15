@@ -416,6 +416,41 @@ Run on: N = 2^20, P = 4, Random, Avg time/rank (sec).
 0.071 MPI_Comm_dup
 ```
 
+#### Bitonic Sort
+
+Implemented in `algos/bitonic_sort/main.cpp`, bitonic sort follows the lecture's stage-and-bit network: each rank sorts its local block, exchanges with its XOR partner using `MPI_Sendrecv`, and keeps the appropriate half in ascending order.
+The code includes the required Caliper regions and Adiak metadata, with `MPI_Allgather` and `MPI_Allreduce` used to verify global ordering.
+The calltree below was generated with Thicket from a successful run on Grace.
+
+<!-- bitonic-calltree-start -->
+Run on Grace: N = 2^20, P = 4, Random, Avg time/rank (sec).
+Job 20156972 reported PASS. Generated using Thicket v2026.1.1 from
+`bitonic_sort-1048576-4-Random-strong-20156972.cali`.
+
+```text
+0.073 MPI_Comm_dup
+0.000 MPI_Finalize
+0.000 MPI_Finalized
+0.000 MPI_Initialized
+0.030 main
+├─ 0.003 comm
+│  ├─ 0.001 comm_large
+│  │  └─ 0.001 MPI_Sendrecv
+│  └─ 0.001 comm_small
+│     ├─ 0.000 MPI_Allgather
+│     ├─ 0.000 MPI_Allreduce
+│     └─ 0.001 MPI_Barrier
+├─ 0.021 comp
+│  ├─ 0.021 comp_large
+│  └─ 0.000 comp_small
+├─ 0.000 correctness_check
+└─ 0.006 data_init_runtime
+```
+
+Times are rounded to three decimal places. The MPI entries outside `main` are separate profiling roots and are not included
+in the annotated `main` time.
+<!-- bitonic-calltree-end -->
+
 ## 4. Performance evaluation
 
 Include detailed analysis of computation performance, communication performance.
