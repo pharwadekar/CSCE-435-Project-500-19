@@ -451,6 +451,38 @@ Times are rounded to three decimal places. The MPI entries outside `main` are se
 in the annotated `main` time.
 <!-- bitonic-calltree-end -->
 
+#### Radix Sort
+
+This implemntation is a distributed least-significant-digit (LSD) radix sort on 32-bit integers using 8-bit digits.
+In each pass, each rank computes freq of each digit, and shares them globally with `MPI_Allgather`, and gets the global target offsets using distributed prefix sums.
+Local elements and their target positions are grouped by rank and redistributed using `MPI_Alltoall`.
+Received elements are placed into their local spots to ensure its a stable sort.
+
+Run on Grace: N = 2^20, P = 4, Random, Avg time/rank (sec).
+Job 20161498 reported PASS. Generated using Thicket v2026.1.1 from
+`radix_sort-1048576-4-Random-strong-20161498.cali`.
+
+```text
+0.011 MPI_Comm_dup
+0.000 MPI_Finalize
+0.000 MPI_Finalized
+0.000 MPI_Initialized
+0.054 main
+├─ 0.033 comm
+│  ├─ 0.004 comm_large
+│  │  └─ 0.003 MPI_Alltoallv
+│  └─ 0.029 comm_small
+│     ├─ 0.000 MPI_Allgather
+│     ├─ 0.000 MPI_Allreduce
+│     ├─ 0.000 MPI_Alltoall
+│     └─ 0.028 MPI_Barrier
+├─ 0.015 comp
+│  ├─ 0.015 comp_large
+│  └─ 0.000 comp_small
+├─ 0.000 correctness_check
+└─ 0.005 data_init_runtime
+```
+
 ## 4. Performance evaluation
 
 Include detailed analysis of computation performance, communication performance.

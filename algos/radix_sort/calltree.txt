@@ -1,0 +1,37 @@
+Run on: N = 1048576, P = 4, Random, Avg time/rank (sec).
+Profile: `radix_sort-1048576-4-Random-strong-20161498.cali`.
+
+  _____ _     _      _        _   
+ |_   _| |__ (_) ___| | _____| |_ 
+   | | | '_ \| |/ __| |/ / _ \ __|
+   | | | | | | | (__|   <  __/ |_ 
+   |_| |_| |_|_|\___|_|\_\___|\__|  v2026.1.1
+
+0.011 MPI_Comm_dup
+0.000 MPI_Finalize
+0.000 MPI_Finalized
+0.000 MPI_Initialized
+0.054 main
+├─ 0.033 comm
+│  ├─ 0.004 comm_large
+│  │  └─ 0.003 MPI_Alltoallv
+│  └─ 0.029 comm_small
+│     ├─ 0.000 MPI_Allgather
+│     ├─ 0.000 MPI_Allreduce
+│     ├─ 0.000 MPI_Alltoall
+│     └─ 0.028 MPI_Barrier
+├─ 0.015 comp
+│  ├─ 0.015 comp_large
+│  └─ 0.000 comp_small
+├─ 0.000 correctness_check
+└─ 0.005 data_init_runtime
+
+Legend (Metric: Avg time/rank Min: 0.00 Max: 0.05 indices: {'profile': np.int64(897381038586)})
+█ 0.05 - 0.05
+█ 0.04 - 0.05
+█ 0.03 - 0.04
+█ 0.02 - 0.03
+█ 0.01 - 0.02
+█ 0.00 - 0.01
+
+name User code    ◀  Only in left graph    ▶  Only in right graph
