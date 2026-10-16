@@ -22,9 +22,19 @@ int main(int argc, char** argv) {
     MPI_Comm_size(MPI_COMM_WORLD, &P);
 
     // ----- Validate input -----
-    if (argc < 2) {
+    if (argc != 3) {
         if (rank == 0) {
-            std::fprintf(stderr, "Usage: %s <N>\n", argv[0]);
+            std::fprintf(stderr, "Usage: %s <N> <Type>\n", argv[0]);
+        }
+        MPI_Finalize();
+        return 1;
+    }
+    const std::string type = argv[2];
+    if (type != "Sorted" && type != "ReverseSorted" && type != "Random" && type != "1_perc_perturbed") {
+        if (rank == 0) {
+            std::fprintf(stderr,
+                        "Type must be Sorted, ReverseSorted, "
+                        "Random or 1_perc_perturbed\n");
         }
         MPI_Finalize();
         return 1;
@@ -89,20 +99,50 @@ int main(int argc, char** argv) {
     // data_init_runtime
     // ============================================================
     std::vector<int64_t> local_data(static_cast<size_t>(local_n));
+    
+    const int64_t start = static_cast<int64_t>(rank) * local_n;
 
     CALI_MARK_BEGIN("data_init_runtime");
-    {
-        // Different deterministic random sequence for each rank.
-        std::mt19937_64 rng(
-            12345ULL + static_cast<unsigned long long>(rank)
+
+
+    if (type == "Random") {
+        // Generate random values.
+        std::mt19937_64 gen(12345 + rank);
+        std::uniform_int_distribution<int64_t> dist(
+            0, std::numeric_limits<int64_t>::max()
         );
 
-        std::uniform_int_distribution<int64_t> dist(0, N * 10);
+        for (int64_t i = 0; i < local_n; ++i) {
+            local_data[i] = dist(gen);
+        }
+    } else {
+        // Generate sorted or reverse-sorted values.
+        for (int64_t i = 0; i < local_n; ++i) {
+            const int64_t global_index = start + i;
 
-        for (int i = 0; i < local_n; ++i) {
-            local_data[i] = dist(rng);
+            if (type == "ReverseSorted") {
+                local_data[i] = N - 1 - global_index;
+            } else {
+                local_data[i] = global_index;
+            }
+        }
+
+        // Randomly swap elements to perturb approximately 1% of the data.
+        if (type == "1_perc_perturbed" && local_n > 1) {
+            std::mt19937_64 gen(12345 + rank);
+            std::uniform_int_distribution<int64_t> dist(0, local_n - 1);
+
+            const int64_t num_swaps = std::max<int64_t>(1, local_n / 100);
+
+            for (int64_t i = 0; i < num_swaps; ++i) {
+                const int64_t first = dist(gen);
+                const int64_t second = dist(gen);
+
+                std::swap(local_data[first], local_data[second]);
+            }
         }
     }
+
     CALI_MARK_END("data_init_runtime");
 
     // ============================================================

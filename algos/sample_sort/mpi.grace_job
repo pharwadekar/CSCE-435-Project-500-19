@@ -16,6 +16,7 @@
 #
 N=$1
 processes=$2
+type=$3
 
 #module load GCC/11.3.0
 module load GCC/12.2.0
@@ -25,7 +26,7 @@ module load CMake/3.12.1
 module load GCCcore/12.2.0
 module load PAPI/7.0.1
 
-CALI_CONFIG="spot(output=sample_sort-${N}-${processes}.cali)" \
-mpirun -np $processes ./sample_sort $N
+CALI_CONFIG="spot(output=sample_sort-${N}-${processes}-${type}.cali,time.variance,profile.mpi)" \
+mpirun -np $processes ./sample_sort $N $type
 
 squeue -j $SLURM_JOBID
