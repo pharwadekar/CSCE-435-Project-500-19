@@ -509,7 +509,7 @@ Run on Grace: N = 2^20, P = 4, type = Random, Avg time/rank (sec).
 └─ 0.001 correctness_check
 ```
 
-## 4. Performance evaluation
+## 4. Individual Performance evaluation
 
 Include detailed analysis of computation performance, communication performance.
 Include figures and explanation of your analysis.
@@ -518,7 +518,7 @@ Include figures and explanation of your analysis.
 
 For input_size's:
 
-- 2^16, 2^18, 2^20, 2^22, 2^24, 2^26, 2^28
+-  2^18, 2^20, 2^22, 2^24, 2^26
 
 For input_type's:
 
@@ -526,9 +526,9 @@ For input_type's:
 
 MPI: num_procs:
 
-- 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
+- 2, 4, 8, 16, 32, 64, 128, 256, 512
 
-This should result in 4x7x10=280 Caliper files for your MPI experiments.
+This should result in 4x5x9 = 180 Caliper files for your MPI experiments.
 
 ### 4b. Hints for performance analysis
 
@@ -540,7 +540,7 @@ To automate running a set of experiments, parameterize your program.
 
 When your program works with these parameters, you can write a shell script
 that will run a for loop over the parameters above (e.g., on 64 processors,
-perform runs that invoke algorithm2 for Sorted, ReverseSorted, and Random data).
+perform runs that invoke algorithm for Sorted, ReverseSorted, and Random data).
 
 ### 4c. You should measure the following performance metrics
 
@@ -548,22 +548,37 @@ perform runs that invoke algorithm2 for Sorted, ReverseSorted, and Random data).
   - Min time/rank
   - Max time/rank
   - Avg time/rank
-  - Total time
-  - Variance time/rank
+  - Total time of the algorithm **excluding** data generation and correctness checks 
 
-## 5. Presentation
-
-Plots for the presentation should be as follows:
+## 5. Individual Plots 
 
 - For each implementation:
-  - For each of comp_large, comm, and main:
-    - Strong scaling plots for each input_size with lines for input_type (7 plots - 4 lines each)
-    - Strong scaling speedup plot for each input_type (4 plots)
-    - Weak scaling plots for each input_type (4 plots)
+  - For each of comp_large, comm, and total time:
+    - Strong scaling time plots for each input_size with lines for input_type (5 plots - 4 lines each)
+    - Strong scaling speedup plot for each input_type for the largest input size (1 plots - 4 lines)
+    - Weak scaling plots for each input_type for the largest input size (1 plots - 4 lines)
 
-Analyze these plots and choose a subset to present and explain in your presentation.
+Please include analysis and explanations for the trends observed in the plots. You do not need to include observations for each individual plot. Instead, you can group the analysis for multiple plots and explain the trends. 
 
-## 6. Final Report
+## 6. Team Plots 
+
+Make combined plots for all the algorithms so we can see the trends across algorithms 
+
+  - For each of comp_large, comm, and total time:
+    - Strong scaling time plots for random input type for the largest input size(1 plot - 4 lines each)
+    - Strong scaling speedup plot for random input type for the largest input size (1 plots - 4 lines)
+    - Weak scaling plots for random input type for the largest input size (1 plots - 4 lines)
+
+In total this is 9 plots. 
+
+Please include analysis and explanations for the trends observed in the plots.
+
+## 7. Presentation
+
+Please include the Plots from section 6 in your presentation. 
+
+
+## 8. Final Report
 
 Submit a zip named `TeamX.zip` where `X` is your team number. The zip should contain the following files:
 
