@@ -1,3 +1,5 @@
+#include "../shared_funcs.h"
+
 #include "mpi.h"
 #include <algorithm>
 #include <cstdio>
@@ -9,14 +11,12 @@
 #include <caliper/cali.h>
 #include <caliper/cali-manager.h>
 #include <adiak.hpp>
-#include <random>
 
 int main(int argc, char** argv) {
     MPI_Init(&argc, &argv);
 
     int rank = 0;
     int P = 0;
-    const int seed = 49;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &P);
     MPI_Comm communicator = MPI_COMM_WORLD;
@@ -96,42 +96,11 @@ int main(int argc, char** argv) {
 
     // set up local
     const int64_t local_size = N / P; // i.e. block_size
-    const int64_t local_start = rank * local_size; // i.e. offset or block_start
-    
-    // data generation
-    CALI_MARK_BEGIN("data_init_runtime");
-    std::vector<int32_t> local_data(static_cast<size_t>(local_size));
-    if (type == "Sorted") {
-        // just 0 1 2 3 4 5 etc
-        for (int64_t i = 0; i < local_size; i++) {
-            local_data[i] = local_start + i;
-        }
-    } else if (type == "ReverseSorted") {
-        // n - 1, n - 2 ... 0
-        for (int64_t i = 0; i < local_size; i++) {
-            int64_t global_index = local_start + i;
-            local_data[i] = N - 1 - global_index;
-        }
-    } else if (type == "Random") {
-        // random
-        std::mt19937 gen(seed);
-        gen.discard(local_start);
-        for (int64_t i = 0; i < local_size; i++) {
-            local_data[i] = gen() >> 1; // >> shifts by one bit
-        }
-    } else if (type == "1_perc_perturbed") {
-        std::mt19937 gen(seed);
-        gen.discard(local_start);
-        for (int64_t i = 0; i < local_size; i++) {
-            uint32_t r = gen();
-            if (r % 100 == 0) {
-                local_data[i] = (r / 100) % N;   // 1%, now from any block
-            } else {
-                local_data[i] = local_start + i; // just sorted value
-            }
-        }
-    }
 
+    // shared data gen
+    CALI_MARK_BEGIN("data_init_runtime");
+    std::vector<int32_t> local_data = initialize_data(static_cast<int32_t>(local_size),
+                                                      static_cast<int32_t>(N), rank, type);
     CALI_MARK_END("data_init_runtime");
 
     CALI_MARK_BEGIN("comm");

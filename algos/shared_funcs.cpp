@@ -1,10 +1,19 @@
 #include "shared_funcs.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
-#include <random>
 
 #include <caliper/cali.h>
+
+// splitmix64 RNG
+static inline uint64_t splitmix64(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
 
 // Returns true if all command-line arguments are valid.
 bool validate_input(
@@ -82,7 +91,7 @@ std::vector<int32_t> initialize_data(
     std::vector<int32_t> local_data(local_n);
     const int64_t local_start = static_cast<int64_t>(rank) * local_n;
     const int64_t local_size = local_n;
-    const uint32_t seed = 12345;
+    const uint64_t seed = 49;
 
     if (type == "Sorted") {
         // 0, 1, 2, 3, ...
@@ -96,18 +105,13 @@ std::vector<int32_t> initialize_data(
             local_data[i] = static_cast<int32_t>(N - 1LL - global_index);
         }
     } else if (type == "Random") {
-        std::mt19937 gen(seed);
-        gen.discard(static_cast<unsigned long long>(local_start));
-
         for (int64_t i = 0; i < local_size; i++) {
-            local_data[i] = static_cast<int32_t>(gen() >> 1);
+            uint64_t r = splitmix64((seed << 32) | static_cast<uint64_t>(local_start + i));
+            local_data[i] = static_cast<int32_t>(r >> 33); // 0 .. 2^31-1
         }
     } else if (type == "1_perc_perturbed") {
-        std::mt19937 gen(seed);
-        gen.discard(static_cast<unsigned long long>(local_start));
-
         for (int64_t i = 0; i < local_size; i++) {
-            uint32_t r = gen();
+            uint64_t r = splitmix64((seed << 32) | static_cast<uint64_t>(local_start + i));
 
             if (r % 100 == 0) {
                 local_data[i] = static_cast<int32_t>((r / 100) % N);

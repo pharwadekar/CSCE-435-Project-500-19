@@ -265,9 +265,9 @@ The four sorting algorithms will be evaluated under identical input conditions a
 
 #### Input Sizes and Types
 
-- **Input sizes:** 2^16, 2^18, 2^20, 2^22, 2^24, 2^26, and 2^28 elements.
+- **Input sizes:** 2^18, 2^20, 2^22, 2^24, and 2^26 elements.
 - **Input types:** Sorted, Random, ReverseSorted, and 1% perturbed.
-- **MPI processes:** 2, 4, 8, 16, 32, 64, 128, 256, 512, and 1024.
+- **MPI processes:** 2, 4, 8, 16, 32, 64, 128, 256, and 512.
 
 Each implementation will use the same datasets, random seeds, and datatype.
 
@@ -277,21 +277,21 @@ The input sizes will remain constant while the number of MPI processes increases
 
 #### Weak Scaling
 
-Input size and the number of MPI processes will both increase, but the number of elements per process will be kept constant. Each configuration provides 2^15 elements per process:
+Input size and the number of MPI processes will both increase, but the number of elements per process will be kept constant. Each configuration provides 2^17 elements per process:
 
 | MPI Processes | Total Input Size |
 | --- | --- |
-| 2 | 2^16 |
-| 8 | 2^18 |
-| 32 | 2^20 |
-| 128 | 2^22 |
-| 512 | 2^24 |
+| 2 | 2^18 |
+| 8 | 2^20 |
+| 32 | 2^22 |
+| 128 | 2^24 |
+| 512 | 2^26 |
 
 We will do this comparison of each of the algorithms and inputs based on the size of the problem and number of processes.
 
 #### Measurements and Comparison
 
-Using Caliper, we will measure the following parameters: time taken by the total program execution (main), time taken by sorting and processing of the data (comp_large), and time taken for communication between processes (comm). We will take into account the minimum, maximum, mean, sum, and variance of process times. We will use the slowest process time to normalize our plots and give separate values for the sum of process times and time elapsed. The tests will be performed thrice for each algorithm, and we will calculate the mean after verifying the correctness of the output values.
+Using Caliper, we will measure the following parameters: total time, i.e. main minus data_init_runtime and correctness_check, time taken by sorting and processing of the data (comp_large), and time taken for communication between processes (comm). We will take into account the minimum, maximum, mean, sum, and variance of process times. We will use the slowest process time to normalize our plots and give separate values for the sum of process times and time elapsed. The tests will be performed thrice for each algorithm, and we will calculate the mean after verifying the correctness of the output values.
 
 
 ### 3a. Caliper instrumentation
