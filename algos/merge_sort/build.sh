@@ -10,6 +10,6 @@ module load PAPI/7.0.1
 cmake \
     -Dcaliper_DIR=/scratch/group/csce-435-f26/caliper-openmpi/share/cmake/caliper \
     -Dadiak_DIR=/scratch/group/csce-435-f26/Adiak/adiak/lib/cmake/adiak \
+    -DCMAKE_BUILD_TYPE=Release \
     .
-
 make

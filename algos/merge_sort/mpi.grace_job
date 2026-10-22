@@ -17,6 +17,7 @@
 N=$1
 processes=$2
 type=$3
+scalability=$4
 
 module load GCC/11.3.0
 module load GCC/12.2.0
@@ -26,7 +27,7 @@ module load CMake/3.12.1
 module load GCCcore/12.2.0
 module load PAPI/7.0.1
 
-CALI_CONFIG="spot(output=merge_sort-${N}-${processes}-${type}-${SLURM_JOB_ID}.cali,time.variance,profile.mpi)" \
-mpirun -np $processes ./merge_sort $N $type
+CALI_CONFIG="spot(output=merge_sort-${N}-${processes}-${type}-${scalability}-${SLURM_JOB_ID}.cali,time.variance,profile.mpi)" \
+mpirun -np $processes ./merge_sort $N $type $scalability
 
 squeue -j $SLURM_JOBID

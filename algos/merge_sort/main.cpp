@@ -9,6 +9,7 @@
 #include <caliper/cali.h>
 #include <caliper/cali-manager.h>
 #include <adiak.hpp>
+#include <random>
 
 int main(int argc, char** argv) {
     MPI_Init(&argc, &argv);
@@ -18,11 +19,12 @@ int main(int argc, char** argv) {
     const int seed = 49;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &P);
+    MPI_Comm communicator = MPI_COMM_WORLD;
 
     // checks
-    if (argc < 3) {
+    if (argc < 4) {
         if (rank == 0) {
-            std::fprintf(stderr, "Usage: %s <N> <Type>\n", argv[0]);
+            std::fprintf(stderr, "Usage: %s <N> <Type> <strong/weak>\n", argv[0]);
         }
         MPI_Finalize();
         return 1;
@@ -51,6 +53,14 @@ int main(int argc, char** argv) {
         MPI_Finalize();
         return 1;
     }
+    const std::string scalability = argv[3];
+    if (scalability != "weak" && scalability != "strong") {
+        if (rank == 0) {
+            std::fprintf(stderr, "scalability argument not valid, please pick weak or strong\n");
+        }
+        MPI_Finalize();
+        return 1;
+    }
     if ((P & (P - 1)) != 0) {
         if (rank == 0) {
             std::fprintf(stderr, "P (%d) must be a power of 2\n", P);
@@ -66,7 +76,7 @@ int main(int argc, char** argv) {
     cali::ConfigManager mgr;
     mgr.start();
 
-    adiak::init(nullptr);
+    adiak::init(&communicator);
     adiak::launchdate();
     adiak::libraries();
     adiak::cmdline();
@@ -78,7 +88,7 @@ int main(int argc, char** argv) {
     adiak::value("input_size", N);
     adiak::value("input_type", type);
     adiak::value("num_procs", P);
-    adiak::value("scalability", "strong");
+    adiak::value("scalability", scalability);
     adiak::value("group_num", 19);
     adiak::value("implementation_source", "handwritten");
 
@@ -87,10 +97,10 @@ int main(int argc, char** argv) {
     // set up local
     const int64_t local_size = N / P; // i.e. block_size
     const int64_t local_start = rank * local_size; // i.e. offset or block_start
-    std::vector<int32_t> local_data(static_cast<size_t>(local_size));
-
+    
     // data generation
     CALI_MARK_BEGIN("data_init_runtime");
+    std::vector<int32_t> local_data(static_cast<size_t>(local_size));
     if (type == "Sorted") {
         // just 0 1 2 3 4 5 etc
         for (int64_t i = 0; i < local_size; i++) {
@@ -104,28 +114,30 @@ int main(int argc, char** argv) {
         }
     } else if (type == "Random") {
         // random
-        srand(seed + rank); // rank is added so every block isn't the same
+        std::mt19937 gen(seed);
+        gen.discard(local_start);
         for (int64_t i = 0; i < local_size; i++) {
-            local_data[i] = rand();
+            local_data[i] = gen() >> 1; // >> shifts by one bit
         }
     } else if (type == "1_perc_perturbed") {
-        // 1% swapped
-        // first do normal sorted
+        std::mt19937 gen(seed);
+        gen.discard(local_start);
         for (int64_t i = 0; i < local_size; i++) {
-            local_data[i] = local_start + i;
-        }
-
-        // then perturb
-        srand(seed + rank);
-        for (int64_t j = 0; j < std::max<int64_t>(1, local_size / 100); j++) {
-            std::swap(local_data[rand() % local_size], local_data[rand() % local_size]);
+            uint32_t r = gen();
+            if (r % 100 == 0) {
+                local_data[i] = (r / 100) % N;   // 1%, now from any block
+            } else {
+                local_data[i] = local_start + i; // just sorted value
+            }
         }
     }
 
     CALI_MARK_END("data_init_runtime");
 
     CALI_MARK_BEGIN("comm");
+    CALI_MARK_BEGIN("comm_small");
     MPI_Barrier(MPI_COMM_WORLD); // sync
+    CALI_MARK_END("comm_small");
     CALI_MARK_END("comm");
 
     CALI_MARK_BEGIN("comp");
@@ -141,8 +153,13 @@ int main(int argc, char** argv) {
         // receiver
         if (rank % (2*i) == 0) {
             int64_t sender_rank = rank + i;
+            CALI_MARK_BEGIN("comp");
+            CALI_MARK_BEGIN("comp_large");
             std::vector<int32_t> received_data(current_size);
             std::vector<int32_t> output_data(2 * current_size);
+            CALI_MARK_END("comp_large");
+            CALI_MARK_END("comp");
+
             CALI_MARK_BEGIN("comm");
             CALI_MARK_BEGIN("comm_large");
             MPI_Recv(received_data.data(), current_size, MPI_INT32_T,
