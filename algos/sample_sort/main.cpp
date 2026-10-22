@@ -78,6 +78,13 @@ int main(int argc, char** argv) {
 
     CALI_MARK_END("data_init_runtime");
 
+    
+    CALI_MARK_BEGIN("comm");
+    CALI_MARK_BEGIN("comm_small");
+    MPI_Barrier(MPI_COMM_WORLD); // sync
+    CALI_MARK_END("comm_small");
+    CALI_MARK_END("comm");
+
     // ============================================================
     // comp: Sort local input before sampling
     // ============================================================
@@ -285,7 +292,7 @@ int main(int argc, char** argv) {
     // ============================================================
     // Collect rank boundary information for correctness checking
     // ============================================================
-    const int64_t local_min = received.empty()
+    const int32_t local_min = received.empty()
         ? std::numeric_limits<int32_t>::max()
         : received.front();
 
@@ -356,7 +363,6 @@ int main(int argc, char** argv) {
             have_previous = true;
         }
     }
-    CALI_MARK_END("correctness_check");
 
     // ============================================================
     // comm: Combine correctness results and element counts
@@ -364,8 +370,8 @@ int main(int argc, char** argv) {
     int32_t global_correct = 0;
     int32_t global_count = 0;
 
-    // CALI_MARK_BEGIN("comm");
-    // CALI_MARK_BEGIN("comm_small");
+    CALI_MARK_BEGIN("comm");
+    CALI_MARK_BEGIN("comm_small");
 
     MPI_Allreduce(
         &local_correct,
@@ -385,8 +391,10 @@ int main(int argc, char** argv) {
         MPI_COMM_WORLD
     );
 
-    // CALI_MARK_END("comm_small");
-    // CALI_MARK_END("comm");
+    CALI_MARK_END("comm_small");
+    CALI_MARK_END("comm");
+
+    CALI_MARK_END("correctness_check");
 
     if (rank == 0) {
         const bool correct =

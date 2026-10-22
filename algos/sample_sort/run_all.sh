@@ -10,13 +10,11 @@ fi
 SCALABILITY=$1
 
 SIZES=(
-    65536
     262144
     1048576
     4194304
     16777216
     67108864
-    268435456
 )
 
 TYPES=(
@@ -26,7 +24,7 @@ TYPES=(
     "1_perc_perturbed"
 )
 
-PROCESSES=(2 4 8 16 32 64 128 256 512 1024)
+PROCESSES=(2 4 8 16 32 64 128 256 512)
 
 mkdir -p logs
 
