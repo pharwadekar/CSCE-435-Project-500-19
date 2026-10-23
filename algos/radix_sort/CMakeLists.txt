@@ -10,5 +10,5 @@ find_package(MPI REQUIRED)
 find_package(caliper REQUIRED)
 find_package(adiak REQUIRED)
 
-add_executable(radix_sort main.cpp)
+add_executable(radix_sort main.cpp ../shared_funcs.cpp)
 target_link_libraries(radix_sort PRIVATE MPI::MPI_CXX caliper adiak::adiak)

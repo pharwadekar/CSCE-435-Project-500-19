@@ -18,3 +18,4 @@ cmake \
     -Dadiak_DIR="${adiak_DIR:-/scratch/group/csce-435-f26/Adiak/adiak/lib/cmake/adiak}" \
     "$source_dir"
 cmake --build . --parallel
+cp "$source_dir/build/radix_sort" "$source_dir/radix_sort"

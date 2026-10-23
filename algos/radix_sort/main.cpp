@@ -1,3 +1,5 @@
+#include "../shared_funcs.h"
+
 #include "mpi.h"
 #include <algorithm>
 #include <cstdint>
@@ -19,41 +21,14 @@ int main(int argc, char** argv) {
 
     int rank = 0;
     int num_procs = 0;
-    const int seed = 49;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &num_procs);
 
-    if (argc < 3 || argc > 4) {
-        if (rank == 0) {
-            std::fprintf(stderr, "Usage: %s <N> <Type> [strong|weak]\n", argv[0]);
-        }
-        MPI_Finalize();
-        return 1;
-    }
+    int32_t input_size = 0;
+    std::string type;
+    std::string scalability;
 
-    const int64_t input_size = std::atoll(argv[1]);
-    const std::string type = argv[2];
-    const std::string scalability = argc == 4 ? argv[3] : "strong";
-    std::string error;
-    if (input_size <= 0 || input_size > INT32_MAX) {
-        error = "N must be between 1 and INT32_MAX";
-    } 
-    else if ((num_procs & (num_procs - 1)) != 0) {
-        error = "The number of MPI ranks must be a power of two";
-    } 
-    else if (input_size % num_procs != 0) {
-        error = "N must be divisible by the number of MPI ranks";
-    } 
-    else if (type != "Sorted" && type != "ReverseSorted" && type != "Random" && type != "1_perc_perturbed") {
-        error = "Type must be Sorted, ReverseSorted, Random or 1_perc_perturbed";
-    } 
-    else if (scalability != "strong" && scalability != "weak") {
-        error = "Scalability must be strong or weak";
-    }
-    if (!error.empty()) {
-        if (rank == 0) {
-            std::fprintf(stderr, "%s\n", error.c_str());
-        }
+    if (!validate_input(argc, argv, num_procs, rank, input_size, type, scalability)) {
         MPI_Finalize();
         return 1;
     }
@@ -79,29 +54,9 @@ int main(int argc, char** argv) {
 
     CALI_MARK_BEGIN("main");
     CALI_MARK_BEGIN("data_init_runtime");
-    const int local_size = input_size / num_procs;
-    const int64_t local_start = static_cast<int64_t>(rank) * local_size;
-    std::vector<int32_t> local_data(local_size);
+    const int32_t local_size = input_size / num_procs;
+    std::vector<int32_t> local_data = initialize_data(local_size, input_size, rank, type);
     std::vector<int32_t> boundaries(2 * num_procs);
-
-    if (type == "Random") {
-        std::srand(seed + rank);
-        for (int index = 0; index < local_size; ++index) {
-            local_data[index] = std::rand();
-        }
-    } else {
-        for (int index = 0; index < local_size; ++index) {
-            const int64_t global_index = local_start + index;
-            local_data[index] = (type == "ReverseSorted" ? input_size - 1 - global_index : global_index);
-        }
-        if (type == "1_perc_perturbed") {
-            std::srand(seed + rank);
-            for (int index = 0; index < std::max(1, local_size / 100); ++index) {
-                std::swap(local_data[std::rand() % local_size],
-                          local_data[std::rand() % local_size]);
-            }
-        }
-    }
     CALI_MARK_END("data_init_runtime");
 
     CALI_MARK_BEGIN("comm");
@@ -263,8 +218,8 @@ int main(int argc, char** argv) {
     CALI_MARK_END("main");
 
     if (rank == 0) {
-        std::printf("N: %lld, P: %d, type: %s\n%s\n",
-                    static_cast<long long>(input_size), num_procs, type.c_str(),
+        std::printf("N: %d, P: %d, type: %s\n%s\n",
+                    input_size, num_procs, type.c_str(),
                     global_correct ? "PASS" : "FAIL");
     }
     mgr.stop();
