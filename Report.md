@@ -591,6 +591,28 @@ run. Variance shows how much the process timings differ within a run.
 | ReverseSorted | 0.137982 | 0.193365 | 0.182485 | 93.432531 | 0.000210 |
 | 1% perturbed | 0.114196 | 0.176509 | 0.164144 | 84.041525 | 0.000299 |
 
+### 4e. Radix sort evaluation 
+
+**Procedure.** Radix sort was with three runs per combination (540 Caliper files total). We implemented radix sort for 32-bit integers using 4 passes of 8-bit digits (radix = 256). Runs with 2–32 processes stayed on a single node, while runs with 64–512 processes ran across multiple nodes.
+
+Input generation uses `algos/shared_funcs.cpp` with SplitMix64 and seed 49 so data stays consistent across rank counts.
+
+**Measurements.**
+- `comp_large`: Local counting of bucket frequencies and scattering elements into buckets.
+- `comp_small`: Local prefix sum calculations for bucket offsets.
+- `comm_small`: Exchanging bucket counts with `MPI_Allgather`, finding global offsets, and `MPI_Barrier`.
+- `comm_large`: Redistributing elements between ranks using `MPI_Alltoallv`.
+- `total_time`: Time from the start barrier to the end of all 4 passes
+
+**Total time for the largest input.** The table below shows the total time for N = $2^{26}$. Best P is the process count with the lowest average runtime, and speedup is relative to the two-process time $T(2)$.
+
+| Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorted | 3.492509 | 128 | 0.253411 | 13.78 | 0.363457 |
+| Random | 2.813807 | 128 | 0.209236 | 13.45 | 0.335512 |
+| ReverseSorted | 3.483428 | 128 | 0.258277 | 13.49 | 0.377298 |
+| 1% perturbed | 2.821076 | 128 | 0.219722 | 12.84 | 0.407182 |
+
 ## 5. Individual Plots
 
 For each algorithm, the required figures cover comp_large, comm, and total time.
@@ -748,6 +770,40 @@ but the measurements do not show the exact cause of each increase.
 ![Bitonic total, strong scaling speedup](algos/bitonic_sort/plots/total_speedup.png)
 
 ![Bitonic total, weak scaling with N/P=2^17](algos/bitonic_sort/plots/total_weak.png)
+
+### Radix sort figures and analysis
+
+The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for radix sort.
+
+**Computation.** For $N = 2^{26}$ with Random input, computation time drops from 2.3575 seconds at 2 processes to 0.0112 seconds at 512 processes. This scales almost linearly because each rank sorts an equal share of $N/P$ elements during each pass. Also, unlike comparison-based sorts, radix sort uses the exact same bitwise operations and bucket counting regardless of input ordering. Because of this, Sorted, ReverseSorted, Random, and 1% perturbed all have almost identical execution times with small variance.
+
+**Communication.** Communication shows two clear trends based on node boundaries:
+- On a single node $(2 <= P <= 32)$, ranks communicate through shared memory. As process count increases, each rank sends smaller messages, so communication time drops from 0.4466 seconds at $P = 2$ down to 0.0960 seconds at $P = 32$.
+- Across multiple nodes $(64 <= P <= 512)$, messages must travel over the InfiniBand network. Network latency and synchronization in `MPI_Alltoallv` and `comm_small` cause communication time to rise back up to 0.3233 seconds at 512 processes.
+
+**Total time and speedup.** For $N = 2^{26}$, total time is fastest at 128 processes (0.2092 seconds, giving a 13.45x speedup over $P = 2$). At 512 processes, computation takes only 11.2 ms, but communication takes 323.3 ms (about 96% of the runtime).
+
+**Weak scaling.** In weak scaling ($N/P = 2^{17} = 131,072$ elements per process), computation stays flat around 7–11 ms across all process counts, showing constant local work per rank. However, total runtime increases from 0.0098 seconds at $P = 2$ to 0.3355 seconds at $P = 512$ because the all-to-all communication overhead grows with num of processes.
+
+**Computation (comp_large): strong scaling across problem sizes**
+
+![Radix comp_large, strong scaling](algos/radix_sort/analysis/plots/combined_strong_scaling_comp_large.png)
+
+**Communication (comm): strong scaling across problem sizes**
+
+![Radix comm, strong scaling](algos/radix_sort/analysis/plots/combined_strong_scaling_comm.png)
+
+**Total algorithm time: strong scaling across problem sizes**
+
+![Radix total time, strong scaling](algos/radix_sort/analysis/plots/combined_strong_scaling_total_time.png)
+
+**Strong scaling speedup at $N = 2^{26}$**
+
+![Radix strong scaling speedup](algos/radix_sort/analysis/plots/combined_speedup.png)
+
+**Weak scaling with $N/P = 2^{17}$**
+
+![Radix weak scaling](algos/radix_sort/analysis/plots/combined_weak_scaling.png)
 
 ## 6. Team Plots 
 
