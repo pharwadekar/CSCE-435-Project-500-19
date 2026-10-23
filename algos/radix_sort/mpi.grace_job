@@ -28,7 +28,9 @@ if [ ! -f "$EXEC" ]; then
     EXEC="./build/radix_sort"
 fi
 
-CALI_CONFIG="spot(output=radix_sort-${N}-${processes}-${type}-${scalability}-${SLURM_JOB_ID}.cali,time.variance,profile.mpi)" \
+mkdir -p runs
+
+CALI_CONFIG="spot(output=runs/radix_sort-${N}-${processes}-${type}-${scalability}-${SLURM_JOB_ID}.cali,time.variance,profile.mpi)" \
 mpirun -np "$processes" "$EXEC" "$N" "$type" "$scalability"
 
 squeue -j "$SLURM_JOB_ID"
