@@ -12,5 +12,4 @@ cmake \
     -Dadiak_DIR=/scratch/group/csce-435-f26/Adiak/adiak/lib/cmake/adiak \
     -DCMAKE_BUILD_TYPE=Release \
     .
-
 make
