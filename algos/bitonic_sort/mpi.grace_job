@@ -12,6 +12,7 @@ input_size=${1:-1048576}
 processes=${2:-4}
 input_type=${3:-Random}
 scalability=${4:-strong}
+repeat=${5:-1}
 
 if [[ ! "$processes" =~ ^[1-9][0-9]*$ ]] || (( processes > SLURM_NTASKS )); then
     echo "Specify a positive rank count no larger than the sbatch --ntasks allocation" >&2
@@ -27,6 +28,10 @@ module load GCCcore/12.2.0
 module load PAPI/7.0.1
 
 cd "${SLURM_SUBMIT_DIR:?Submit this job from algos/bitonic_sort}"
-mkdir -p results
-export CALI_CONFIG="spot(output=results/bitonic_sort-${input_size}-${processes}-${input_type}-${scalability}-${SLURM_JOB_ID}.cali,time.variance,profile.mpi)"
+mkdir -p "${RESULTS_DIR:-results}"
+stem="${RESULTS_DIR:-results}/bitonic_sort-${input_size}-${processes}-${input_type}-${scalability}-r${repeat}-${SLURM_JOB_ID}"
+export BITONIC_TIMING_CSV="${stem}.csv"
+export CALI_CONFIG="spot(output=${stem}.cali,time.variance,profile.mpi)"
 mpirun -np "$processes" ./build/bitonic_sort "$input_size" "$input_type" "$scalability"
+test -s "${stem}.cali"
+touch "${stem}.done"

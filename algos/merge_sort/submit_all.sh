@@ -1,7 +1,7 @@
 #!/bin/bash
 RUNS=3
 
-for P in 512 256 128 64 32 16 8 4 2 1; do
+for P in 512 256 128 64 32 16 8 4 2; do
     if [ "$P" -le 32 ]; then
         nodes=1; per_node=$P
     else

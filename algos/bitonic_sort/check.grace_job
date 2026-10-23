@@ -1,0 +1,15 @@
+#!/bin/bash
+#SBATCH --job-name=bitonic-check
+#SBATCH --nodes=1
+#SBATCH --ntasks=8
+#SBATCH --ntasks-per-node=8
+#SBATCH --time=00:10:00
+#SBATCH --mem=8G
+#SBATCH --output=logs/check.%j.out
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:?Submit from algos/bitonic_sort}"
+# Source to retain the compiler/MPI module environment for check.sh.
+source ./build.sh
+cd "$source_dir"
+unset BITONIC_TIMING_CSV CALI_CONFIG
+bash check.sh
