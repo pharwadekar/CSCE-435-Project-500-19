@@ -509,56 +509,245 @@ Run on Grace: N = 2^20, P = 4, type = Random, Avg time/rank (sec).
 └─ 0.001 correctness_check
 ```
 
-## 4. Individual Performance evaluation
+## 4. Individual Performance Evaluation
 
-Include detailed analysis of computation performance, communication performance.
-Include figures and explanation of your analysis.
+### 4a. Test parameters
 
-### 4a. Vary the following parameters
+- Input sizes: 2^18, 2^20, 2^22, 2^24, and 2^26 elements.
+- Input types: Sorted, Random, ReverseSorted, and 1% perturbed.
+- MPI processes: 2, 4, 8, 16, 32, 64, 128, 256, and 512.
 
-For input_size's:
+This gives 180 configurations per algorithm. With the three repeats specified
+in Section 2c, a complete set contains 540 Caliper files per algorithm.
 
--  2^18, 2^20, 2^22, 2^24, 2^26
+### 4b. Running the experiments
 
-For input_type's:
+The programs take the input size, input type, and scaling mode as arguments.
+For bitonic sort, `algos/bitonic_sort/submit_all.sh` submits the test combinations
+and repeats automatically.
 
-- Sorted, Random, Reverse sorted, 1%perturbed
+### 4c. Timing measurements
 
-MPI: num_procs:
+The evaluation includes minimum, maximum, and average time per process for
+computation, communication, and total time. Total time excludes input generation
+and correctness checks. Summed process time and variance are also recorded,
+as described in Section 2c.
 
-- 2, 4, 8, 16, 32, 64, 128, 256, 512
+### 4d. Bitonic sort evaluation - Pranav Harwadekar
 
-This should result in 4x5x9 = 180 Caliper files for your MPI experiments.
+**Procedure.** Bitonic sort was tested on Grace using all the combinations in
+Section 4a, with three runs per combination. The program was built in Release
+mode. Runs with 2-32 processes used one node, while runs with 64 or more used
+multiple nodes, with at most 32 processes per node.
 
-### 4b. Hints for performance analysis
+Input generation uses the team's `algos/shared_funcs.cpp`, with SplitMix64 and
+seed 49. A fixed input size gives the same data when the process count changes.
+Here, 1% perturbed means replacing about 1% of the positions with values from
+the full input range, rather than swapping pairs. The data uses int32_t and
+MPI_INT32_T for exchanges.
 
-To automate running a set of experiments, parameterize your program.
+**Measurements.** Computation (`comp_large`) includes local sorting, merging,
+and copying. Communication (`comm`) includes the presort MPI_Barrier, annotated
+under comm/comm_small, and the MPI_Sendrecv calls. Total time starts before the
+barrier and ends when sorting finishes. It excludes input generation,
+correctness checks, and file output. A process that finishes generation early
+can still spend time waiting at the barrier.
 
-- input_type: "Sorted" could generate a sorted input to pass into your algorithms
-- algorithm: You can have a switch statement that calls the different algorithms and sets the Adiak variables accordingly
-- num_procs: How many MPI ranks you are using
+Each graph point is the average of the maximum process time from three runs.
+The graphs use MPI_Wtime measurements around the instrumented regions; Caliper
+profiles are also saved for every run. Minimum, maximum, average, sum, and
+population variance across processes are available for all three timing regions
+in the [per-run statistics](algos/bitonic_sort/plots/per_run_statistics.csv).
+The [summary](algos/bitonic_sort/plots/summary.csv) averages each statistic over
+three runs. Total time is measured separately because the largest computation
+and communication times may occur on different processes.
 
-When your program works with these parameters, you can write a shell script
-that will run a for loop over the parameters above (e.g., on 64 processors,
-perform runs that invoke algorithm for Sorted, ReverseSorted, and Random data).
+All 540 runs completed on October 22-23, 2026 and passed the local and
+inter-process ordering checks. The data is saved in
+[results_synced](algos/bitonic_sort/results_synced/). The older Section 3
+calltree is not used for this evaluation.
 
-### 4c. You should measure the following performance metrics
+**Total time for the largest input.** The below table contains the total time
+for N=2^26. Best P is the number of processes with the lowest average time among
+the tested counts. Speedup is calculated relative to the two-process time for
+the same input type.
 
-- `Time`
-  - Min time/rank
-  - Max time/rank
-  - Avg time/rank
-  - Total time of the algorithm **excluding** data generation and correctness checks 
+| Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorted | 0.541140 | 256 | 0.177273 | 3.05 | 0.185629 |
+| Random | 2.951667 | 512 | 0.173068 | 17.05 | 0.173068 |
+| ReverseSorted | 0.410377 | 256 | 0.155150 | 2.65 | 0.193365 |
+| 1% perturbed | 2.145699 | 256 | 0.171355 | 12.52 | 0.176509 |
 
-## 5. Individual Plots 
+The below table shows the process timings for N=2^26 with 512 processes. Each
+column is averaged over three runs. The sum adds the times of all processes,
+so it is measured in processor-seconds and is not the time taken by the whole
+run. Variance shows how much the process timings differ within a run.
 
-- For each implementation:
-  - For each of comp_large, comm, and total time:
-    - Strong scaling time plots for each input_size with lines for input_type (5 plots - 4 lines each)
-    - Strong scaling speedup plot for each input_type for the largest input size (1 plots - 4 lines)
-    - Weak scaling plots for each input_type for the largest input size (1 plots - 4 lines)
+| Input type | Min, s | Max, s | Mean, s | Sum, processor-s | Rank variance, s^2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorted | 0.113662 | 0.185629 | 0.173190 | 88.673271 | 0.000366 |
+| Random | 0.125574 | 0.173068 | 0.161654 | 82.766855 | 0.000073 |
+| ReverseSorted | 0.137982 | 0.193365 | 0.182485 | 93.432531 | 0.000210 |
+| 1% perturbed | 0.114196 | 0.176509 | 0.164144 | 84.041525 | 0.000299 |
 
-Please include analysis and explanations for the trends observed in the plots. You do not need to include observations for each individual plot. Instead, you can group the analysis for multiple plots and explain the trends. 
+## 5. Individual Plots
+
+For each algorithm, the required figures cover comp_large, comm, and total time.
+Each timing region has five strong-scaling time plots, one speedup plot at
+N=2^26, and one weak-scaling plot. This gives 21 plots per algorithm, with
+four input-type curves in each plot.
+
+### Bitonic sort figures and analysis
+
+The below graphs show computation, communication, and total time for bitonic
+sort. They were generated using the [analysis notebook](algos/bitonic_sort/analysis.ipynb)
+and [plotting script](algos/bitonic_sort/plot_results.py), using the averaging
+method in Section 4d. The time graphs use logarithmic vertical scales.
+
+For strong scaling, the input size stays the same while the process count
+increases. Speedup is calculated as T(2)/T(P), where T(2) is the two-process
+time for the same input and timing region. The dashed P/2 line shows ideal
+speedup for comparison. Communication time by itself is not expected to follow
+this ideal line. For weak scaling, each process keeps 2^17 elements. The
+process counts are 2, 8, 32, 128, and 512, with the total input increasing from
+2^18 to 2^26. These five points reuse the matching strong-scaling runs.
+
+**Computation.** For Random input with N=2^26, computation time goes down from
+2.924525 seconds with two processes to 0.030621 seconds with 512 processes.
+This is about 95.51 times faster. As the number of processes increases, each
+process has fewer elements to sort and merge.
+
+Sorted and ReverseSorted inputs take less computation time at two processes,
+with 0.516338 and 0.386007 seconds respectively. Their computation time also
+decreases with more processes, but they have less calculation time to save.
+The 1% perturbed input takes 2.119127 seconds at two processes, which is much
+closer to Random than Sorted. This shows that changing only a small part of
+the sorted input can still have a large effect on the computation time. These
+timings include local sorting, merging, and copying, so they do not show how
+much time each of those operations takes separately.
+
+**Communication.** Each process exchanges its block with another process and
+keeps the required half after merging. With two processes, there is one round
+of exchanges. With 512 processes, there are 45 rounds. The number of rounds is
+L(L+1)/2, where L=log2(P). Although each block becomes smaller in strong
+scaling, there are more rounds of communication and waiting. Local sorting
+has a cost of O((N/P) log(N/P)), while merging across the rounds adds
+O((N/P) log^2(P)) work.
+
+For Random input with N=2^26, communication time rises from 0.063805 seconds
+with two processes to 0.148102 seconds with 512 processes. Computation becomes
+faster, but the extra communication limits the total speedup to 17.05, compared
+with the ideal value of 256.
+
+To compare the communication share, the communication times of all processes
+were added and divided by the sum of their total times. These percentages were
+then averaged over the three runs. For Random input, communication increases
+from 1.53% of the summed process time at two processes to 83.48% at 512.
+At 512 processes, it accounts for 92.74% for Sorted, 93.40% for ReverseSorted,
+and 89.49% for 1% perturbed. Communication and waiting therefore account for
+most of the process time at this count.
+
+All input types use the same number of exchanges, but communication time also
+includes waiting inside MPI calls. These measurements do not separate waiting
+from data transfer.
+
+**Total time and input size.** For Random input, the lowest total time occurs
+at 2, 4, 32, 128, and 512 processes as the input size increases from 2^18 to
+2^26. The smaller inputs have less sorting work per process, so using more
+processes does not always improve their run time.
+
+For N=2^18, Random total time rises from 0.008758 seconds with two processes
+to 0.130766 seconds with 512 processes, about 14.93 times slower. At this size,
+the extra communication and waiting become larger than the computation savings.
+For N=2^26, Random total time is 0.173767 seconds with 256 processes and
+0.173068 seconds with 512 processes. This is only a 0.4% improvement when the
+number of processes doubles. The other three input types have their lowest
+average time at 256 processes and then become slower at 512. For the largest
+input, the benefit of adding processes is therefore small by 256-512 processes.
+
+**Weak scaling.** Each process keeps the same number of elements, but it still
+has more exchanges and merges to perform as the process count increases.
+There are 1, 6, 15, 28, and 45 rounds at the five tested process counts.
+For Random input, computation time rises from 0.008202 to 0.030621 seconds,
+while communication time rises from 0.000609 to 0.148102 seconds.
+The below table shows the increase in total time for each input type.
+
+| Input type | Total at P=2, N=2^18 (s) | Total at P=512, N=2^26 (s) | Runtime growth |
+| --- | ---: | ---: | ---: |
+| Sorted | 0.002165 | 0.185629 | 85.76x |
+| Random | 0.008758 | 0.173068 | 19.76x |
+| ReverseSorted | 0.006765 | 0.193365 | 28.58x |
+| 1% perturbed | 0.007104 | 0.176509 | 24.85x |
+
+Total time increases for all four input types instead of staying constant.
+The extra rounds add work even though the local input size stays the same.
+The four input types have closer total times at 512 processes, where
+communication and waiting take most of the time.
+
+**Differences between runs.** Each point is based on three runs, and the graphs
+do not include error bars. For Random input with N=2^26, the individual total
+times range from 0.151766 to 0.205265 seconds at 256 processes and from 0.151914
+to 0.194614 seconds at 512 processes. These ranges overlap, so the small
+average improvement does not show that 512 processes will always be faster.
+
+Some timings rise and fall, such as ReverseSorted at eight processes.
+Waiting, node placement, and differences between runs may affect these results,
+but the measurements do not show the exact cause of each increase.
+
+**Computation (comp_large): strong scaling times**
+
+![Bitonic comp_large, strong scaling at N=2^18](algos/bitonic_sort/plots/comp_large_strong_262144.png)
+
+![Bitonic comp_large, strong scaling at N=2^20](algos/bitonic_sort/plots/comp_large_strong_1048576.png)
+
+![Bitonic comp_large, strong scaling at N=2^22](algos/bitonic_sort/plots/comp_large_strong_4194304.png)
+
+![Bitonic comp_large, strong scaling at N=2^24](algos/bitonic_sort/plots/comp_large_strong_16777216.png)
+
+![Bitonic comp_large, strong scaling at N=2^26](algos/bitonic_sort/plots/comp_large_strong_67108864.png)
+
+**Computation (comp_large): speedup at N=2^26 and weak scaling**
+
+![Bitonic comp_large, strong scaling speedup](algos/bitonic_sort/plots/comp_large_speedup.png)
+
+![Bitonic comp_large, weak scaling with N/P=2^17](algos/bitonic_sort/plots/comp_large_weak.png)
+
+**Communication (comm): strong scaling times**
+
+![Bitonic comm, strong scaling at N=2^18](algos/bitonic_sort/plots/comm_strong_262144.png)
+
+![Bitonic comm, strong scaling at N=2^20](algos/bitonic_sort/plots/comm_strong_1048576.png)
+
+![Bitonic comm, strong scaling at N=2^22](algos/bitonic_sort/plots/comm_strong_4194304.png)
+
+![Bitonic comm, strong scaling at N=2^24](algos/bitonic_sort/plots/comm_strong_16777216.png)
+
+![Bitonic comm, strong scaling at N=2^26](algos/bitonic_sort/plots/comm_strong_67108864.png)
+
+**Communication (comm): speedup at N=2^26 and weak scaling**
+
+![Bitonic comm, strong scaling speedup](algos/bitonic_sort/plots/comm_speedup.png)
+
+![Bitonic comm, weak scaling with N/P=2^17](algos/bitonic_sort/plots/comm_weak.png)
+
+**Total algorithm time: strong scaling times**
+
+![Bitonic total, strong scaling at N=2^18](algos/bitonic_sort/plots/total_strong_262144.png)
+
+![Bitonic total, strong scaling at N=2^20](algos/bitonic_sort/plots/total_strong_1048576.png)
+
+![Bitonic total, strong scaling at N=2^22](algos/bitonic_sort/plots/total_strong_4194304.png)
+
+![Bitonic total, strong scaling at N=2^24](algos/bitonic_sort/plots/total_strong_16777216.png)
+
+![Bitonic total, strong scaling at N=2^26](algos/bitonic_sort/plots/total_strong_67108864.png)
+
+**Total algorithm time: speedup at N=2^26 and weak scaling**
+
+![Bitonic total, strong scaling speedup](algos/bitonic_sort/plots/total_speedup.png)
+
+![Bitonic total, weak scaling with N/P=2^17](algos/bitonic_sort/plots/total_weak.png)
 
 ## 6. Team Plots 
 
