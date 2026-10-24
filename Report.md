@@ -453,10 +453,10 @@ in the annotated `main` time.
 
 #### Radix Sort
 
-This implemntation is a distributed least-significant-digit (LSD) radix sort on 32-bit integers using 8-bit digits.
-In each pass, each rank computes freq of each digit, and shares them globally with `MPI_Allgather`, and gets the global target offsets using distributed prefix sums.
-Local elements and their target positions are grouped by rank and redistributed using `MPI_Alltoall`.
-Received elements are placed into their local spots to ensure its a stable sort.
+This implementation is a least-significant-digit radix sort on 32-bit integers using 8-bit digits.
+In each pass, each rank calculates frequencies of each digit, shares them globally with `MPI_Allgather`, and finds global target offsets using local prefix sums.
+Bucket sizes are exchanged with `MPI_Alltoall`, while local elements and their target positions are redistributed across ranks using `MPI_Alltoallv`.
+Received elements are placed into their local spots to ensure it is a stable sort.
 
 Run on Grace: N = 2^20, P = 4, Random, Avg time/rank (sec).
 Job 20161498 reported PASS. Generated using Thicket v2026.1.1 from
@@ -591,27 +591,25 @@ run. Variance shows how much the process timings differ within a run.
 | ReverseSorted | 0.137982 | 0.193365 | 0.182485 | 93.432531 | 0.000210 |
 | 1% perturbed | 0.114196 | 0.176509 | 0.164144 | 84.041525 | 0.000299 |
 
-### 4e. Radix sort evaluation 
+### 4e. Radix sort evaluation - Brook Asnake
 
-**Procedure.** Radix sort was with three runs per combination (540 Caliper files total). We implemented radix sort for 32-bit integers using 4 passes of 8-bit digits (radix = 256). Runs with 2–32 processes stayed on a single node, while runs with 64–512 processes ran across multiple nodes.
-
-Input generation uses `algos/shared_funcs.cpp` with SplitMix64 and seed 49 so data stays consistent across rank counts.
+**Procedure.** Radix sort was tested on Grace with 3 runs per combination (540 Caliper files total). We implemented a 32-bit integer LSD radix sort using 4 passes of 8-bit digits (radix = 256). Runs with 2–32 processes ran on a single node (up to 48 cores), while 64–512 processes ran across multiple nodes. Data generation uses `algos/shared_funcs.cpp` with SplitMix64 and seed 49 so inputs stay consistent across process counts.
 
 **Measurements.**
-- `comp_large`: Local counting of bucket frequencies and scattering elements into buckets.
-- `comp_small`: Local prefix sum calculations for bucket offsets.
-- `comm_small`: Exchanging bucket counts with `MPI_Allgather`, finding global offsets, and `MPI_Barrier`.
-- `comm_large`: Redistributing elements between ranks using `MPI_Alltoallv`.
-- `total_time`: Time from the start barrier to the end of all 4 passes
+- `comp_large`: Local histogram counting, scattering elements into send buffers, and placing received elements into local arrays.
+- `comp_small`: Local prefix sums to calculate global bucket offsets.
+- `comm_small`: Presort barrier, exchanging digit counts with `MPI_Allgather`, and exchanging bucket sizes with `MPI_Alltoall`.
+- `comm_large`: Redistributing elements and target positions across ranks with `MPI_Alltoallv`.
+- `total_time`: Total sorting time (`main` minus `data_init_runtime` and `correctness_check`). All measurements use maximum rank time (`Max time/rank`).
 
-**Total time for the largest input.** The table below shows the total time for N = $2^{26}$. Best P is the process count with the lowest average runtime, and speedup is relative to the two-process time $T(2)$.
+**Total time for the largest input.** The table below shows the total runtime for N = $2^{26}$. Best P is the process count with the lowest runtime, and speedup is relative to $T(2)$.
 
 | Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Sorted | 3.492509 | 128 | 0.253411 | 13.78 | 0.363457 |
-| Random | 2.813807 | 128 | 0.209236 | 13.45 | 0.335512 |
-| ReverseSorted | 3.483428 | 128 | 0.258277 | 13.49 | 0.377298 |
-| 1% perturbed | 2.821076 | 128 | 0.219722 | 12.84 | 0.407182 |
+| Sorted | 3.492131 | 128 | 0.267106 | 13.07 | 0.371998 |
+| Random | 2.813701 | 128 | 0.219092 | 12.84 | 0.345435 |
+| ReverseSorted | 3.483228 | 128 | 0.263987 | 13.19 | 0.387584 |
+| 1% perturbed | 2.820741 | 128 | 0.227243 | 12.41 | 0.416106 |
 
 ### 4f. Sample sort evalution
 
@@ -794,17 +792,17 @@ but the measurements do not show the exact cause of each increase.
 
 ### Radix sort figures and analysis
 
-The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for radix sort.
+The plots below show computation time (`comp_large`), communication time (`comm`), and total time for radix sort using maximum time across ranks.
 
-**Computation.** For $N = 2^{26}$ with Random input, computation time drops from 2.3575 seconds at 2 processes to 0.0112 seconds at 512 processes. This scales almost linearly because each rank sorts an equal share of $N/P$ elements during each pass. Also, unlike comparison-based sorts, radix sort uses the exact same bitwise operations and bucket counting regardless of input ordering. Because of this, Sorted, ReverseSorted, Random, and 1% perturbed all have almost identical execution times with small variance.
+**Computation.** For $N = 2^{26}$ with Random input, computation time drops from 2.3602s at 2 processes to 0.0136s at 512 processes. This scales almost linearly because each rank only processes $N/P$ elements per pass. Unlike comparison sorts, radix sort does the same bitwise shifts and counting regardless of input order. All four input types scale similarly, though Sorted and ReverseSorted take slightly longer at low process counts because their numbers share upper-byte values, concentrating data into fewer buckets during the local scatter step.
 
 **Communication.** Communication shows two clear trends based on node boundaries:
-- On a single node $(2 <= P <= 32)$, ranks communicate through shared memory. As process count increases, each rank sends smaller messages, so communication time drops from 0.4466 seconds at $P = 2$ down to 0.0960 seconds at $P = 32$.
-- Across multiple nodes $(64 <= P <= 512)$, messages must travel over the InfiniBand network. Network latency and synchronization in `MPI_Alltoallv` and `comm_small` cause communication time to rise back up to 0.3233 seconds at 512 processes.
+- On a single node ($2 < P < 32$), ranks communicate through fast shared memory. As process count increases, each rank sends smaller messages, so communication drops from 0.4491s at $P = 2$ down to 0.1198s at $P = 32$.
+- Across multiple nodes ($64 < P < 512$), messages travel across the network using InfiniBand. Network latency and synchronization in `MPI_Alltoallv` cause communication time to rise back up to 0.3359s at 512 processes.
 
-**Total time and speedup.** For $N = 2^{26}$, total time is fastest at 128 processes (0.2092 seconds, giving a 13.45x speedup over $P = 2$). At 512 processes, computation takes only 11.2 ms, but communication takes 323.3 ms (about 96% of the runtime).
+**Total time and speedup.** For $N = 2^{26}$ with Random input, total time is lowest at 128 processes (0.2191s, a 12.84x speedup over $P = 2$). Beyond 128 processes, adding more ranks hurts performance because communication overhead outgrows the computation savings. At 512 processes, computation takes only 13.6 ms, while communication takes 335.9 ms (about 97% of total runtime), dropping speedup to 8.15x.
 
-**Weak scaling.** In weak scaling ($N/P = 2^{17} = 131,072$ elements per process), computation stays flat around 7–11 ms across all process counts, showing constant local work per rank. However, total runtime increases from 0.0098 seconds at $P = 2$ to 0.3355 seconds at $P = 512$ because the all-to-all communication overhead grows with num of processes.
+**Weak scaling.** For weak scaling ($N/P = 2^{17} = 131,072$ elements per process), local computation stays nearly flat between 7–14 ms across all process counts since work per rank is constant. However, total time grows from 0.0098s at $P = 2$ to 0.3454s at $P = 512$ (for Random input) because the collective all-to-all communication costs grow with process count.
 
 **Computation (comp_large): strong scaling across problem sizes**
 
