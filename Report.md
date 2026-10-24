@@ -632,6 +632,38 @@ The `comp` region measures the computation performed by the algorithm, with `com
 | ReverseSorted    | 1.639194      | 32     | 0.128537           | 12.75        | 0.374152        |
 | 1% perturbed | 5.209676      | 128    | 0.165329           | 31.51        | 0.286539        |
 
+### 4g. Merge sort evaluation - Philipp Zhuravlev
+
+**Procedure.** For merge_sort, I ran each combination of section 4a, with 540 runs in total: for each N (2^18, 2^20, 2^22, 2^24 and 2^26), P (2, 4, 8, 16, 32, 64, 128, 256 and 512) and the four input types (Sorted, ReverseSorted, Random and 1% perturbed), three times each to smooth out errors and residuals. All runs passed the correctness check. For better performance, the program was run in Release mode; runs with 2-32 processes were staged on a single node, while 64-512 were on 32 processes per node. As with the other programs, input was generated using the shared initialize_data methods to ensure the same initial condition as the other algorithms. Several data generation methods were tested, including srand() and rand(); mt19937; and finally, SplitMix64, the pseudo-RNG used in Java 8's SplittableRandom. The latter led to the best results, as it computes each element directly from its index, so every rank does the same amount of work. Compare that to rand(), whose randomized data changes depending on P size, which makes comparison between P sizes harder. After data generation and before sorting, MPI_Barrier synchronizes the processes.
+
+For sorting, each rank first sorts its elements (an amount equal to N/P) locally with C++ standard library std::sort. Then, for each round, half the remaining ranks MPI_Send their sorted blocks to a partner, which MPI_Recvs them, and drop out. The receiving partner then merges the two blocks. In the end, rank 0 holds all N elements.
+
+**Measurements.** Caliper measurements are divided into comp and comm. comp_large covers the local std::sort and all block merges, including the allocation of merge buffers. Note that merge sort has no need for comp_small measurements, as merge sort has no pivots or splitters to sort. comm_small measures the MPI_Barrier synchronization, while comm_large contains the MPI_Send and MPI_Recv calls between block partners. comm measures both. Total time is main minus data_init_runtime and correctness_check. All plotted times are the maximum time per rank, as the sort is only done once the slowest rank is, using the fastest of the three runs.
+
+The table below shows total time for N = 2^26, showing Best P for the most effective process count (essentially the lowest time), as well as speedup relative to the time at P = 2, also for N = 2^26.
+
+| Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorted | 0.595 | 256 | 0.331 | 1.80 | 0.362 |
+| Random | 2.951 | 256 | 0.728 | 4.06 | 0.776 |
+| ReverseSorted | 0.471 | 128 | 0.311 | 1.52 | 0.340 |
+| 1% perturbed | 2.264 | 256 | 0.349 | 6.49 | 0.369 |
+
+One expects a best P somewhere between P = 2 and P = 512, i.e. one that keeps MPI communication low, but still splits up the computation. Indeed, that P is 256 for all input types sans ReverseSorted, which is fastest at P = 128.
+
+The second table below shows per-rank comp_large timings, where the largest values, N = 2^26 and P = 512, have been chosen as they show the differences between ranks most clearly. Each column is taken from the fastest of the three runs.
+
+| Input type | Min, s | Max, s | Mean, s | Sum, processor-s | Rank variance, s^2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorted | 0.000990 | 0.287178 | 0.003921 | 2.007630 | 0.000232 |
+| Random | 0.006812 | 0.698468 | 0.013660 | 6.994070 | 0.001364 |
+| ReverseSorted | 0.000715 | 0.272334 | 0.003475 | 1.779190 | 0.000212 |
+| 1% perturbed | 0.003772 | 0.296496 | 0.008014 | 4.103080 | 0.000233 |
+
+Here, it is immediately apparent that Random is the slowest of the four input types, while 1% perturbed is second slowest, at less than half of Random's time. This is also to be expected, as at P = 512 the slowest rank is rank 0, which mostly merges, and merging Random blocks is much slower than merging the already ordered Sorted and ReverseSorted blocks.
+
+Notably, at P = 512, the slowest rank spends 0.698 s computing on Random input, while the average rank spends 0.014 s, about 51 times less. This is because rank 0 does every final merge by itself, while most other ranks send their block early on and then wait.
+
 ## 5. Individual Plots
 
 For each algorithm, the required figures cover comp_large, comm, and total time.
@@ -858,6 +890,44 @@ Also, the Perturbed and Randomly generated inputs are noticeably slower than the
 **Weak scaling with $N/P = 2^{17}$**
 
 ![Sample weak scaling](algos/Sample_sort/analysis/plots/combined_weak_scaling.png)
+
+### Merge sort figures and analysis
+
+The graphs below show comp_large, comm and total time for merge sort, generated by the [analysis notebook](algos/merge_sort/analysis.ipynb); note the logarithmic scales on both axes. Speedup is calculated with T(2)/T(P), with the dashed line showing the ideal speedup of P/2. For weak scaling, no extra runs were needed: from the existing runs, I picked the five combinations where every process gets the same 2^17 elements, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
+
+**Computation**
+
+![Merge comp_large, strong scaling](algos/merge_sort/plots/comp_large_strong.png)
+
+In general, computation stops getting faster. Random at N = 2^26 is the clearest example; it drops significantly from 2.93 s at P = 2 to 1.17 s at P = 8, but then flattens out, staying at around 0.7-0.8 s from P = 32 onwards. This is because while the local std::sort shrinks with each P (that is, N/P), rank 0 still has to merge all N elements in the last round, no matter the amount of ranks, meaning computation hits a floor, as in Amdahl's law. 2^26 is however the most visible decrease and flattening, as 1% perturbed takes longer to flatten to the level of Sorted and ReverseSorted (at around P = 256 or P = 512), all the while Sorted and ReverseSorted remain relatively flat from about P = 16 at all sizes. This makes sense, as Sorted and ReverseSorted take little time to sort locally, unlike Random and 1% perturbed.
+
+**Communication**
+
+![Merge comm, strong scaling](algos/merge_sort/plots/comm_strong.png)
+
+Unlike computation, comm behaves differently depending on N. With larger Ns, comm stays flat between Ps, that is about 0.1-0.15 s at 2^26. This is because all elements have to reach rank 0, which ends up receiving about N elements in total, no matter the P. For smaller Ns, comm time grows significantly with larger Ps, e.g. for N = 2^18, an increase from 0.9 ms to 76 ms. This is due to the increase in rounds (log2(P)) for each increase in P, each adding some overhead; at 2^18, communication takes longer than computation from about P = 32 onwards. Note also the significant jump for lower Ns from P = 32 to 64. This is because the processes are now split between two nodes rather than one, as some messages now have to go over the network, which is slower. At larger Ns, this matters little however, as large data transfers overshadow network latency. Lastly, 1% perturbed is an outlier at P = 2 (0.99 s vs 0.14 s for Random), as one rank finishes its local std::sort earlier and waits for its partner, which is essentially load imbalance. This is likely because std::sort handles outliers larger than all other values less efficiently, which only rank 0's half has.
+
+**Total time**
+
+![Merge total, strong scaling](algos/merge_sort/plots/total_strong.png)
+
+Comparing the total graphs to comp and comm shows which of the two dominates. For smaller Ns, comm dominates at larger Ps, and at larger Ns, comp dominates. Furthermore, comm "overtakes" comp at varying Ps, which move with N and depend on the input type: for example, for Random, this happens at P = 32 for N = 2^18 and P = 128 for 2^22, while for Sorted and ReverseSorted it happens as early as P = 8 at 2^18, as their computation time is small to begin with. At 2^26, comp dominates for all input types, and at 2^24 for all but Sorted and ReverseSorted at P = 512.
+
+**Speedup**
+
+![Merge speedup at N=2^26](algos/merge_sort/plots/speedup.png)
+
+Once again I use N = 2^26 as my baseline, as the largest N has the least noise. Here, only comp speedup comes close to the ideal P/2, and only up until about P = 8 (1% perturbed even goes slightly above it at P = 4 and 8, as its P = 2 time is inflated by the same load imbalance), after which it flattens out at between 1.7 (ReverseSorted) and 7.5 (1% perturbed). comm barely speeds up at all, staying around 1 for Random, Sorted and ReverseSorted, as rank 0 receives about N elements no matter the P. Curiously, 1% perturbed seemingly matches the ideal P/2 for comm, but only because its comm at P = 2 is inflated by the aforementioned load imbalance.
+
+**Weak scaling**
+
+![Merge weak scaling](algos/merge_sort/plots/weak.png)
+
+For weak scaling, we zoom into the aforementioned constant 2^17 elements per process, where in theory the time should stay the same. However, Random's total time increases from 8.9 ms at P = 2 to 776 ms at P = 512. Notably, the increase is driven mostly by computation, which makes up 8.5 of 8.9 ms at P = 2 and 698 of 776 ms at P = 512. This makes sense, as every rank's local sort stays at 2^17 elements, but rank 0 still has to merge all N elements, and N grows along with the amount of processes.
+
+**Differences between runs**
+
+The three runs differ significantly for lower Ns, namely N = 2^18 and 2^20, by about 20%. These are short runs, only a few milliseconds, and are thus highly sensitive to noise from other jobs and the network writ large. However, at N = 2^26, they differ only by about 3% in total time, since these runs take up to a few seconds. This also explains why the curves for lower Ns are more erratic, while those for larger Ns are smoother.
 
 ## 6. Team Plots 
 
