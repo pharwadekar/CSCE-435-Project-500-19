@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     const char* algorithm = "sample_sort";
     const char* programming_model = "mpi";
     const char* data_type = "int32_t";
-    const char* implementation_source = "ai";
+    const char* implementation_source = "handwritten";
 
     const int32_t size_of_data_type = sizeof(int32_t);
     const int32_t input_size = N;

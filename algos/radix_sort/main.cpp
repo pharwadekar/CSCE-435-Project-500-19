@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
     adiak::value("num_procs", num_procs);
     adiak::value("scalability", scalability);
     adiak::value("group_num", 19);
-    adiak::value("implementation_source", "ai");
+    adiak::value("implementation_source", "handwritten");
 
     CALI_MARK_BEGIN("main");
     CALI_MARK_BEGIN("data_init_runtime");
@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
     std::vector<int32_t> boundaries(2 * num_procs);
     CALI_MARK_END("data_init_runtime");
 
+    CALI_MARK_BEGIN("sorting");
     CALI_MARK_BEGIN("comm");
     CALI_MARK_BEGIN("comm_small");
     MPI_Barrier(MPI_COMM_WORLD);
@@ -189,10 +190,11 @@ int main(int argc, char** argv) {
         CALI_MARK_END("comp");
     }
 
+    CALI_MARK_END("sorting");
+
     CALI_MARK_BEGIN("correctness_check");
     int local_correct = std::is_sorted(local_data.begin(), local_data.end());
     const int32_t local_bounds[2] = {local_data.front(), local_data.back()};
-    CALI_MARK_END("correctness_check");
 
     CALI_MARK_BEGIN("comm");
     CALI_MARK_BEGIN("comm_small");
@@ -201,13 +203,11 @@ int main(int argc, char** argv) {
     CALI_MARK_END("comm_small");
     CALI_MARK_END("comm");
 
-    CALI_MARK_BEGIN("correctness_check");
     for (int process = 1; process < num_procs; ++process) {
         if (boundaries[2 * process - 1] > boundaries[2 * process]) {
             local_correct = 0;
         }
     }
-    CALI_MARK_END("correctness_check");
 
     int global_correct = 0;
     CALI_MARK_BEGIN("comm");
@@ -215,6 +215,7 @@ int main(int argc, char** argv) {
     MPI_Allreduce(&local_correct, &global_correct, 1, MPI_INT, MPI_LAND, MPI_COMM_WORLD);
     CALI_MARK_END("comm_small");
     CALI_MARK_END("comm");
+    CALI_MARK_END("correctness_check");
     CALI_MARK_END("main");
 
     if (rank == 0) {

@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     adiak::value("num_procs", num_procs);
     adiak::value("scalability", scalability);
     adiak::value("group_num", 19);
-    adiak::value("implementation_source", "ai");
+    adiak::value("implementation_source", "handwritten");
     adiak::value("data_generator", "shared_splitmix64_seed49");
     adiak::value("benchmark_version", 2);
 
