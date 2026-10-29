@@ -942,6 +942,28 @@ In total this is 18 plots.
 
 Please include analysis and explanations for the trends observed in the plots.
 
+All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb); note the logarithmic scales. All the times are max time per rank, averaged over three runs. The formula used for total time is main minus data_init_runtime and correctness_check, each taken as the max over all ranks, for all four algorithms alike. Note however that the comm of sample and radix sort also includes the communication of their correctness checks, which bitonic and merge exclude. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
+
+**Strong scaling**
+
+![Team strong scaling](algos/plots/team_strong.png)
+
+**Speedup**
+
+![Team speedup](algos/plots/team_speedup.png)
+
+**Weak scaling: comp**
+
+![Team weak scaling, comp_large](algos/plots/team_weak_comp_large.png)
+
+**Weak scaling: comm**
+
+![Team weak scaling, comm](algos/plots/team_weak_comm.png)
+
+**Weak scaling: total**
+
+![Team weak scaling, total](algos/plots/team_weak_total.png)
+
 ## 7. Presentation
 
 Please include the Plots from section 6 in your presentation. 

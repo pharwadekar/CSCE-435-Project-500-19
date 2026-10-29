@@ -103,6 +103,8 @@ int main(int argc, char** argv) {
                                                       static_cast<int32_t>(N), rank, type);
     CALI_MARK_END("data_init_runtime");
 
+    CALI_MARK_BEGIN("sort");
+
     CALI_MARK_BEGIN("comm");
     CALI_MARK_BEGIN("comm_small");
     MPI_Barrier(MPI_COMM_WORLD); // sync
@@ -157,6 +159,7 @@ int main(int argc, char** argv) {
             break;
         }
     }
+    CALI_MARK_END("sort");
 
     // correctness check
     CALI_MARK_BEGIN("correctness_check");
