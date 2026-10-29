@@ -936,9 +936,9 @@ Make combined plots for all the algorithms so we can see the trends across algor
   - For each of comp_large, comm, and total time:
     - Strong scaling time plots for random input type for the largest input size(1 plot - 4 lines each)
     - Strong scaling speedup plot for random input type for the largest input size (1 plots - 4 lines)
-    - Weak scaling plots for random input type for the largest input size (1 plots - 4 lines)
+    - Weak scaling plots for all input types for all the input sizes(1 plot - 4 lines)
 
-In total this is 9 plots. 
+In total this is 18 plots. 
 
 Please include analysis and explanations for the trends observed in the plots.
 
