@@ -956,13 +956,19 @@ All the graphs below were generated using the [team analysis notebook](algos/tea
 
 ![Team weak scaling, comp_large](algos/plots/team_weak_comp_large.png)
 
+Sample sort maintained relatively consistent computation times as both \(N\) and \(P\) increased, while the other algorithms exhibited a more noticeable upward trend. Merge sort scaled the worst computationally, showing a particularly large increase in computation time at higher \(N\) and \(P\). Sample, Bitonic, and Merge sort also performed noticeably better (nearly an order of magnitude) on sorted and reverse-sorted inputs compared to random and perturbed inputs. Radix sort, on the other hand, appeared largely unaffected by input type, suggesting that its computational workload is less dependent on the initial ordering of the data.
+
 **Weak scaling: comm**
 
 ![Team weak scaling, comm](algos/plots/team_weak_comm.png)
 
+All four algorithms exhibited a similar upward trend in communication time as \(N\) and \(P\) increased. However, Radix and Sample sort generally had higher communication times than Bitonic and Merge sort. This suggests that Radix and Sample sort incur greater communication overhead during data exchange and redistribution as the number of processors increases. There was also greater variance in communication times at smaller \(N\) and \(P\), while the results became more consistent at larger scales.
+
 **Weak scaling: total**
 
 ![Team weak scaling, total](algos/plots/team_weak_total.png)
+
+For Merge sort, computation dominated total execution time at higher \(N\) and \(P\), resulting in a larger increase in total time compared to the other algorithms. Computation also dominated for random inputs at smaller scales. In contrast, communication became the dominant component for Bitonic, Sample, and Radix sort as \(N\) and \(P\) increased, suggesting that communication overhead becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. For Bitonic and Sample sort, random and perturbed inputs resulted in higher total times at smaller scales compared to sorted and reverse-sorted inputs. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs. Overall, Bitonic performed best at larger scales, followed by Sample sort, while Radix and Merge sort had comparatively higher execution times.
 
 ## 7. Presentation
 
