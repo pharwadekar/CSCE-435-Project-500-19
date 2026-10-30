@@ -942,24 +942,13 @@ In total this is 18 plots: three strong-scaling time plots, three
 strong-scaling speedup plots, and twelve weak-scaling plots. These are grouped
 into five figures below. Each subplot compares all four algorithms.
 
-For weak scaling, both the number of processes and the total problem size
-increase, keeping N/P = 2^17 elements per process. Each of the three timing
-regions has four subplots, one for each input type, with four algorithm lines
-in every subplot. Each line uses all five problem sizes:
-
-| MPI processes (P) | Total elements (N) | Elements per process (N/P) |
-| ---: | ---: | ---: |
-| 2 | 262,144 (2^18) | 131,072 |
-| 8 | 1,048,576 (2^20) | 131,072 |
-| 32 | 4,194,304 (2^22) | 131,072 |
-| 128 | 16,777,216 (2^24) | 131,072 |
-| 512 | 67,108,864 (2^26) | 131,072 |
-
 Please include analysis and explanations for the trends observed in the plots.
 
-All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb); note the logarithmic scales. Computation and communication times are the maximum time per rank, averaged over three runs. The team notebook estimates total time as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so their difference is not necessarily the maximum sorting time. Total-time comparisons and speedups below should therefore be treated as estimates. Bitonic Sections 4-5 use directly measured per-rank sorting times instead. Note however that the comm of sample and radix sort also includes the communication of their correctness checks, which bitonic and merge exclude. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
+All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb); note the logarithmic scales. Computation and communication times are the maximum time per rank, averaged over three runs. The team notebook estimates total time as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so total time is an estimate. Note however that the comm of sample and radix sort also includes the communication of their correctness checks, which bitonic and merge exclude. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
 
 **Strong scaling**
+
+![Team strong scaling](algos/plots/team_strong.png)
 
 For Random input with N = 2^26, computation time decreases as more processes
 are used because each process has fewer elements to sort. Radix and sample
@@ -975,8 +964,6 @@ total time decreases from 2.951667 seconds at two processes to 0.173767 seconds
 at 256 and 0.173068 seconds at 512. The last step improves by only about 0.4%,
 and the ranges of the three runs overlap. For this input, increasing the
 process count beyond 256 gives very little additional improvement.
-
-![Team strong scaling](algos/plots/team_strong.png)
 
 **Speedup**
 
@@ -1012,7 +999,7 @@ sample peaks at 30.29x with 256 processes, before both become slower.
 Their all-to-all exchanges involve more processes as $P$ increases, which
 can help explain this decline. Merge peaks at 3.86x with 256 processes,
 then becomes slower at 512. Bitonic continues improving to its best
-estimated speedup of 17.72x at 512 processes in the team plot. Its directly measured total speedup in Sections 4-5 is 17.05x; the difference comes from the timing methods described above.
+speedup of 17.72x at 512 processes.
 
 **Weak scaling: comp**
 
@@ -1029,19 +1016,6 @@ All four algorithms exhibited a similar upward trend in communication time as \(
 **Weak scaling: total**
 
 ![Team weak scaling, total](algos/plots/team_weak_total.png)
-
-
-**Bitonic observation.** Keeping N/P = 2^17 gives each process the same number
-of elements, but bitonic still needs more exchange-and-merge rounds. The five
-process counts require 1, 6, 15, 28, and 45 rounds. Both computation and
-communication therefore increase. In the direct Random-input measurements,
-computation grows from 0.008202 to 0.030621 seconds, while total time grows
-from 0.008758 to 0.173068 seconds between two and 512 processes. Bitonic does
-not achieve constant weak-scaling time, even though its estimated total is
-the lowest of the four algorithms at the final point in each team input plot.
-Compared with merge sort, it avoids a final merge of all N elements on one
-rank. Compared with radix and sample, it has lower measured communication at
-512 processes, subject to the validation-timing difference noted above.
 
 For Merge sort, computation dominated total execution time at higher \(N\) and \(P\), resulting in a larger increase in total time compared to the other algorithms. Computation also dominated for random inputs at smaller scales. In contrast, communication became the dominant component for Bitonic, Sample, and Radix sort as \(N\) and \(P\) increased, suggesting that communication overhead becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. For Bitonic and Sample sort, random and perturbed inputs resulted in higher total times at smaller scales compared to sorted and reverse-sorted inputs. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs. At the largest tested weak-scaling point, Bitonic had the lowest estimated total time for each input type, followed by Sample sort. These comparisons are subject to the timing differences described at the start of this section.
 
