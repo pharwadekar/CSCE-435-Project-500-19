@@ -938,7 +938,22 @@ Make combined plots for all the algorithms so we can see the trends across algor
     - Strong scaling speedup plot for random input type for the largest input size (1 plots - 4 lines)
     - Weak scaling plots for all input types for all the input sizes(1 plot - 4 lines)
 
-In total this is 18 plots. 
+In total this is 18 plots: three strong-scaling time plots, three
+strong-scaling speedup plots, and twelve weak-scaling plots. These are grouped
+into five figures below. Each subplot compares all four algorithms.
+
+For weak scaling, both the number of processes and the total problem size
+increase, keeping N/P = 2^17 elements per process. Each of the three timing
+regions has four subplots, one for each input type, with four algorithm lines
+in every subplot. Each line uses all five problem sizes:
+
+| MPI processes (P) | Total elements (N) | Elements per process (N/P) |
+| ---: | ---: | ---: |
+| 2 | 262,144 (2^18) | 131,072 |
+| 8 | 1,048,576 (2^20) | 131,072 |
+| 32 | 4,194,304 (2^22) | 131,072 |
+| 128 | 16,777,216 (2^24) | 131,072 |
+| 512 | 67,108,864 (2^26) | 131,072 |
 
 Please include analysis and explanations for the trends observed in the plots.
 
@@ -1009,7 +1024,7 @@ Sample sort maintained relatively consistent computation times as both \(N\) and
 
 ![Team weak scaling, comm](algos/plots/team_weak_comm.png)
 
-All four algorithms exhibited a similar upward trend in communication time as \(N\) and \(P\) increased. However, Radix and Sample sort generally had higher communication times than Bitonic and Merge sort. This suggests that Radix and Sample sort incur greater communication overhead during data exchange and redistribution as the number of processors increases. There was also greater variance in communication times at smaller \(N\) and \(P\), while the results became more consistent at larger scales.
+All four algorithms exhibited a similar upward trend in communication time as \(N\) and \(P\) increased. However, Radix and Sample sort generally had higher communication times than Bitonic and Merge sort. This suggests that Radix and Sample sort incur greater communication overhead during data exchange and redistribution as the number of processors increases. The curves are averages over three runs and do not show error bars, so they do not establish how much communication time varies between runs.
 
 **Weak scaling: total**
 
@@ -1028,7 +1043,7 @@ Compared with merge sort, it avoids a final merge of all N elements on one
 rank. Compared with radix and sample, it has lower measured communication at
 512 processes, subject to the validation-timing difference noted above.
 
-For Merge sort, computation dominated total execution time at higher \(N\) and \(P\), resulting in a larger increase in total time compared to the other algorithms. Computation also dominated for random inputs at smaller scales. In contrast, communication became the dominant component for Bitonic, Sample, and Radix sort as \(N\) and \(P\) increased, suggesting that communication overhead becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. For Bitonic and Sample sort, random and perturbed inputs resulted in higher total times at smaller scales compared to sorted and reverse-sorted inputs. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs. Overall, Bitonic performed best at larger scales, followed by Sample sort, while Radix and Merge sort had comparatively higher execution times.
+For Merge sort, computation dominated total execution time at higher \(N\) and \(P\), resulting in a larger increase in total time compared to the other algorithms. Computation also dominated for random inputs at smaller scales. In contrast, communication became the dominant component for Bitonic, Sample, and Radix sort as \(N\) and \(P\) increased, suggesting that communication overhead becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. For Bitonic and Sample sort, random and perturbed inputs resulted in higher total times at smaller scales compared to sorted and reverse-sorted inputs. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs. At the largest tested weak-scaling point, Bitonic had the lowest estimated total time for each input type, followed by Sample sort. These comparisons are subject to the timing differences described at the start of this section.
 
 ## 7. Presentation
 
