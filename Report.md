@@ -952,6 +952,38 @@ All the graphs below were generated using the [team analysis notebook](algos/tea
 
 ![Team speedup](algos/plots/team_speedup.png)
 
+Speedup is $T(2)/T(P)$, using Random input with $N = 2^{26}$.
+Each algorithm is compared with its own two-process time, so its speedup
+at $P = 2$ is 1. The dashed line shows ideal speedup of $P/2$.
+
+**Computation speedup**
+
+Radix and sample scale best, reaching 173.44x and 285.14x at 512 processes. Radix handles fewer elements per process in each digit pass. Sample sorts its local input and then its received bucket. Smaller sorts can reduce work per element, but the timings do not show exactly why sample goes above the ideal line. Bitonic reaches 96.91x, but needs more exchange and merge rounds as processes increase. Merge levels off near 4x because rank 0 still
+performs the final merge of all elements.
+
+**Communication speedup**
+
+Radix and sample improve at first, then lose speedup at higher process
+counts. Smaller messages can help, but coordinating more processes adds
+cost. Radix repeats its data exchanges four times, while bitonic needs
+more exchange rounds as processes increase. Merge stays near 1x because
+its final transfer still sends $N/2$ elements. A speedup below 1 means
+communication is slower than with two processes. Communication time also
+includes waiting, so it is not expected to follow the ideal line.
+
+**Total speedup**
+
+The runs use, at most, 32 processes per node on Grace. Runs
+with $P <=  32$ use one node, while $P > 32$ split P evenly between the min number of nodes. Communication between nodes goes over the network, adding costs
+that can reduce the benefit from splitting the computation across more
+processes. Radix and sample still improve after moving to multiple nodes.
+Radix reaches its best total speedup of 12.84x at 128 processes, while
+sample peaks at 30.29x with 256 processes, before both become slower.
+Their all-to-all exchanges involve more processes as $P$ increases, which
+can help explain this decline. Merge peaks at 3.86x with 256 processes,
+then becomes slower at 512. Bitonic continues improving to its best
+speedup of 17.72x at 512 processes.
+
 **Weak scaling: comp**
 
 ![Team weak scaling, comp_large](algos/plots/team_weak_comp_large.png)
