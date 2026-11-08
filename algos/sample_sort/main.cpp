@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
 
     const char* algorithm = "sample_sort";
     const char* programming_model = "mpi";
-    const char* data_type = "int32_t";
+    const char* data_type = "int";
     const char* implementation_source = "handwritten";
 
     const int32_t size_of_data_type = sizeof(int32_t);
@@ -50,7 +50,8 @@ int main(int argc, char** argv) {
     const int32_t num_procs = P;
     const int32_t group_number = 19;  
 
-    adiak::init(nullptr);
+    MPI_Comm communicator = MPI_COMM_WORLD;
+    adiak::init(&communicator);
     adiak::launchdate();
     adiak::libraries();
     adiak::cmdline();
@@ -78,7 +79,11 @@ int main(int argc, char** argv) {
 
     CALI_MARK_END("data_init_runtime");
 
-    
+    // ============================================================
+    // sort: everything from the barrier to the final merge
+    // ============================================================
+    CALI_MARK_BEGIN("sort");
+
     CALI_MARK_BEGIN("comm");
     CALI_MARK_BEGIN("comm_small");
     MPI_Barrier(MPI_COMM_WORLD); // sync
@@ -158,7 +163,7 @@ int main(int argc, char** argv) {
             for (int32_t i = 0; i < samples_per_rank; ++i) {
                 size_t index =
                     (static_cast<size_t>(i + 1) *
-                     all_samples.size()) / P;
+                    all_samples.size()) / P;
 
                 if (index >= all_samples.size()) {
                     index = all_samples.size() - 1;
@@ -185,45 +190,32 @@ int main(int argc, char** argv) {
     CALI_MARK_END("comm");
 
     // ============================================================
-    // comp: Partition local data into buckets
+    // comp: Find the bucket boundaries in the sorted local data
     // ============================================================
-    std::vector<std::vector<int32_t>> buckets(
-        static_cast<size_t>(P)
-    );
-
     std::vector<int> send_counts(static_cast<size_t>(P), 0);
     std::vector<int> send_displs(static_cast<size_t>(P), 0);
-    std::vector<int32_t> send_data;
-    send_data.reserve(static_cast<size_t>(local_n));
 
     CALI_MARK_BEGIN("comp");
     CALI_MARK_BEGIN("comp_large");
     {
-        // upper_bound places values equal to a pivot in the
+        // lower_bound places values equal to a pivot in the
         // bucket immediately after that pivot.
-        for (int32_t value : local_data) {
-            int32_t bucket = static_cast<int32_t>(
-                std::upper_bound(
-                    pivots.begin(), pivots.end(), value
-                ) - pivots.begin()
-            );
+        int32_t bucket_start = 0;
 
-            buckets[bucket].push_back(value);
-        }
-
-        // Flatten buckets into a contiguous send buffer.
         for (int32_t i = 0; i < P; ++i) {
-            send_counts[i] =
-                static_cast<int32_t>(buckets[i].size());
+            int32_t bucket_end = local_n;
 
-            send_displs[i] =
-                static_cast<int32_t>(send_data.size());
+            if (i < P - 1) {
+                bucket_end = static_cast<int32_t>(
+                    std::lower_bound(
+                        local_data.begin(), local_data.end(), pivots[i]
+                    ) - local_data.begin()
+                );
+            }
 
-            send_data.insert(
-                send_data.end(),
-                buckets[i].begin(),
-                buckets[i].end()
-            );
+            send_displs[i] = bucket_start;
+            send_counts[i] = bucket_end - bucket_start;
+            bucket_start = bucket_end;
         }
     }
     CALI_MARK_END("comp_large");
@@ -249,6 +241,8 @@ int main(int argc, char** argv) {
     CALI_MARK_END("comm_small");
     CALI_MARK_END("comm");
 
+    CALI_MARK_BEGIN("comp");
+    CALI_MARK_BEGIN("comp_small");
     // Compute receive displacements and total receive size.
     int32_t recv_total = 0;
 
@@ -260,6 +254,8 @@ int main(int argc, char** argv) {
     std::vector<int32_t> received(
         static_cast<size_t>(recv_total)
     );
+    CALI_MARK_END("comp_small");
+    CALI_MARK_END("comp");
 
     // ============================================================
     // comm: Exchange bucket contents
@@ -267,7 +263,7 @@ int main(int argc, char** argv) {
     CALI_MARK_BEGIN("comm");
     CALI_MARK_BEGIN("comm_large");
     MPI_Alltoallv(
-        send_data.data(),
+        local_data.data(),
         send_counts.data(),
         send_displs.data(),
         MPI_INT32_T,
@@ -281,13 +277,30 @@ int main(int argc, char** argv) {
     CALI_MARK_END("comm");
 
     // ============================================================
-    // comp: Sort the bucket received by this rank
+    // comp: Merge the sorted runs received by this rank
     // ============================================================
     CALI_MARK_BEGIN("comp");
     CALI_MARK_BEGIN("comp_large");
-    std::sort(received.begin(), received.end());
+    for (int32_t width = 1; width < P; width *= 2) {
+        for (int32_t i = 0; i + width < P; i += 2 * width) {
+            int32_t end = (i + 2 * width < P) ? recv_displs[i + 2 * width] : recv_total;
+            std::inplace_merge(
+                received.begin() + recv_displs[i],
+                received.begin() + recv_displs[i + width],
+                received.begin() + end
+            );
+        }
+    }
     CALI_MARK_END("comp_large");
     CALI_MARK_END("comp");
+
+    CALI_MARK_END("sort");
+
+    // ============================================================
+    // correctness_check: collect rank boundary information, then
+    // check local order and global rank boundaries
+    // ============================================================
+    CALI_MARK_BEGIN("correctness_check");
 
     // ============================================================
     // Collect rank boundary information for correctness checking
@@ -336,7 +349,6 @@ int main(int argc, char** argv) {
     // ============================================================
     int32_t local_correct = 1;
 
-    CALI_MARK_BEGIN("correctness_check");
     {
         // Check local sorted order.
         for (size_t i = 1; i < received.size(); ++i) {
@@ -377,7 +389,7 @@ int main(int argc, char** argv) {
         &local_correct,
         &global_correct,
         1,
-        MPI_INT,
+        MPI_INT32_T,
         MPI_LAND,
         MPI_COMM_WORLD
     );
