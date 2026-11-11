@@ -28,7 +28,7 @@ We will use Slack as our communication channel for sharing the status of our wor
 ### 2a. Brief project description (what algorithms will you be comparing and on what architectures)
 
 - Bitonic Sort: Every rank sorts its own data and shares it with other ranks, taking the minimum or maximum data. This process continues until the entire data gets sorted among all ranks.
-- Sample Sort: A random sample of `p-1` elements is sorted. These will act as splitters/pivots that divide the data into `p` buckets. Each rank locally sorts (quicksort) its assigned bucket. Finally, the buckets are combined into the sorted data.
+- Sample Sort: Each rank sorts its local data and selects P-1 evenly spaced samples. Rank 0 gathers and sorts the samples to choose P-1 splitters. The ranks exchange their buckets, then merge the sorted runs they receive. The final sorted data stays distributed across ranks.
 - Merge Sort: Each rank sorts its own elements (size N/P), then ranks merge their sorted blocks in pairs. Each round halves the number of active ranks and doubles the block size, until rank 0 holds all N elements in sorted order.
 - Radix Sort: For each digit, each rank creates a local frequency and share them globally to create the global prefix sum which are used as starting positions. Then we go through this prefix sum to find what position to place each element, which gives us a sorted list at the end.
 
@@ -42,7 +42,7 @@ For all the implementations:
 - All required input sizes are divisible by the required rank counts.
 
 #### Common MPI Setup and Coordination
-All four sorting algorithms will use MPI_Init to initialize MPI, MPI_Comm_rank to identify each process, and MPI_Comm_size to determine the total number of processes. Each process will generate its assigned portion of the input, and MPI_Barrier will synchronize processes before timing the sorting algorithm. During sorting, each implementation will use the communication calls described in its pseudocode, such as MPI_Sendrecv for bitonic sort, MPI_Alltoallv for sample and radix sort, and MPI_Send and MPI_Recv for merge sort. After sorting, MPI_Allgather will collect block boundaries to check global ordering, and MPI_Allreduce will combine correctness results across processes. Note that merge sort does not need MPI_Allgather and MPI_Allreduce, as rank 0 ends up holding the entire array and checks it directly. Finally, MPI_Finalize will end MPI execution.
+All four sorting algorithms will use MPI_Init to initialize MPI, MPI_Comm_rank to identify each process, and MPI_Comm_size to determine the total number of processes. Each process will generate its assigned portion of the input, and MPI_Barrier will synchronize processes before sorting. The presort barrier is included in the sorting and communication timings. During sorting, each implementation will use the communication calls described in its pseudocode, such as MPI_Sendrecv for bitonic sort, MPI_Alltoallv for sample and radix sort, and MPI_Send and MPI_Recv for merge sort. After sorting, MPI_Allgather will collect block boundaries to check global ordering, and MPI_Allreduce will combine correctness results across processes. Note that merge sort does not need MPI_Allgather and MPI_Allreduce, as rank 0 ends up holding the entire array and checks it directly. Finally, MPI_Finalize will end MPI execution.
 
 #### Bitonic Sort — Pranav Harwadekar
 
@@ -114,10 +114,12 @@ MPI_Comm_rank(MPI_COMM_WORLD, &rank)
 MPI_Comm_size(MPI_COMM_WORLD, &P)
 
 # Generate local portion of input
-local_data = generate N/P random elements
+local_data = generate N/P elements of the selected input type
+MPI_Barrier(MPI_COMM_WORLD)
+sort local_data in ascending order
 
 # Select local samples
-local_samples = select samples from local_data
+local_samples = select P-1 evenly spaced samples from local_data
 
 # Collect samples on rank 0
 MPI_Gather(local_samples, all_samples, ...)
@@ -148,17 +150,18 @@ MPI_Alltoallv(
     ...
 )
 
-# Sort the bucket received by this rank
-sort received_data with quicksort
+# Merge the sorted runs received by this rank
+merge received runs in pairs until one sorted local block remains
 
 # Check global ordering
-local_min = minimum(received_data)
-local_max = maximum(received_data)
+local_min = minimum(received_data), or INT32_MAX if empty
+local_max = maximum(received_data), or INT32_MIN if empty
+Gather local element counts to identify empty ranks
 
 MPI_Allgather(local_min, all_mins, ...)
 MPI_Allgather(local_max, all_maxs, ...)
 
-local_correct = check that rank boundaries are ordered
+local_correct = check local order and boundaries between nonempty rank blocks
 
 # Combine correctness results
 MPI_Allreduce(local_correct, global_correct, MPI_LAND)
@@ -289,7 +292,7 @@ We will do this comparison of each of the algorithms and inputs based on the siz
 
 #### Measurements and Comparison
 
-Using Caliper, we will measure the following parameters: total time, i.e. main minus data_init_runtime and correctness_check, time taken by sorting and processing of the data (comp_large), and time taken for communication between processes (comm). We will take into account the minimum, maximum, mean, sum, and variance of process times. We will use the slowest process time to normalize our plots and give separate values for the sum of process times and time elapsed. The tests will be performed thrice for each algorithm, and we will calculate the mean after verifying the correctness of the output values.
+We measure computation (comp_large), communication (comm), and total sorting time. Maximum process time shows how long the slowest process takes; summed process time is reported separately and is not elapsed time. Each configuration is run three times. The team plots average the three per-run maximum times, while the individual merge plots use the fastest run. Bitonic also records minimum, mean, sum, and variance across processes using MPI_Wtime. The timing methods used for each analysis are described in Sections 4 and 6.
 
 
 ### 3a. Caliper instrumentation
@@ -434,10 +437,12 @@ which submits all test combinations and repeats.
 
 ### 4c. Timing measurements
 
-The evaluation includes minimum, maximum, and average time per process for
-computation, communication, and total time. Total time excludes input generation
-and correctness checks. Summed process time and variance are also recorded,
-as described in Section 2c.
+The evaluation compares computation, communication, and total sorting time.
+The individual sections describe which process statistics are available and
+how repeated runs are combined. Direct sorting timers exclude input generation
+and correctness checks. Where total time is calculated by subtracting separate
+rank maxima, it is only an estimate of sorting time. Section 6 explains the
+methods used for the team comparisons.
 
 ### 4d. Bitonic sort evaluation - Pranav Harwadekar
 
@@ -485,7 +490,7 @@ the same input type.
 | ReverseSorted | 0.410377 | 256 | 0.155150 | 2.65 | 0.193365 |
 | 1% perturbed | 2.145699 | 256 | 0.171355 | 12.52 | 0.176509 |
 
-The below table shows the process timings for N=2^26 with 512 processes. Each
+The below table shows total sorting time across processes for N=2^26 with 512 processes. Each
 column is averaged over three runs. The sum adds the times of all processes,
 so it is measured in processor-seconds and is not the time taken by the whole
 run. Variance shows how much the process timings differ within a run.
@@ -517,7 +522,7 @@ run. Variance shows how much the process timings differ within a run.
 | ReverseSorted | 3.483228 | 128 | 0.263987 | 13.19 | 0.387584 |
 | 1% perturbed | 2.820741 | 128 | 0.227243 | 12.41 | 0.416106 |
 
-### 4f. Sample sort evalution
+### 4f. Sample sort evaluation
 
 **Procedure.**
 Sample sort was tested on Grace with inputs described in 4b. The program was built in Release mode, and runs with 64 or more processes used multiple nodes, with at most 32 processes per node. 
@@ -576,6 +581,10 @@ For each algorithm, the required figures cover comp_large, comm, and total time.
 Each timing region has five strong-scaling time plots, one speedup plot at
 N=2^26, and one weak-scaling plot. This gives 21 plots per algorithm, with
 four input-type curves in each plot.
+
+The sample and radix individual results below differ from the updated team
+results in Section 6. Their saved individual analyses use different timing
+methods and earlier results, so use Section 6 for comparisons across algorithms.
 
 ### Bitonic sort figures and analysis
 
@@ -764,16 +773,16 @@ The plots below show computation time (`comp_large`), communication time (`comm`
 
 ### Sample sort figures and analysis
 
-The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for radix sort.
+The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for sample sort.
 
 **Computation.** Computation showed a clear downwards linear trend as the number of processors increased. However, one abnormality can be seen for the Reverse Sorted input at $P=64$, when the number of processes requires a second node, at which the computation time increases slightly.
-Also, the Perturbed and Randomly generated inputs are noticeably slower than the Sorted and Reverse Sorted inputs. The initial local sort uses `std::sort`, a quicksort implementation, which can handle already ordered data efficiently, while random and perturbed data may require more element rearrangements. The input distribution also affects sample selection, pivot quality, and how evenly elements are distributed among buckets. These factors influence both the amount of sorting required after `MPI_Alltoallv` and the resulting computation time.
+Also, the Perturbed and Randomly generated inputs are noticeably slower than the Sorted and Reverse Sorted inputs. The initial local sort uses `std::sort`, which can handle already ordered data efficiently, while random and perturbed data may require more element rearrangements. The input distribution also affects sample selection, pivot quality, and how evenly elements are distributed among buckets. These factors influence both the amount of sorting required after `MPI_Alltoallv` and the resulting computation time.
 
 **Communication.** Communication shows two clear trends based on node boundaries. Analyzing for $N = 2^{26}$ and Random input:
 - On a single node $(2 <= P <= 32)$, ranks communicate through shared memory. As process count increases, each rank sends smaller messages, so communication time drops from 0.0574 seconds at $P = 2$ down to 0.0187 seconds at $P = 32$.
 - Across multiple nodes $(64 <= P <= 512)$, messages must travel over the InfiniBand network. Network latency and synchronization in `MPI_Alltoallv` and `comm_small` cause communication time to rise back up to 0.1135 seconds at 512 processes.
 
-**Total time and speedup.** For $N = 2^{26}$ and Random input, total time is fastest at 128 processes (0.1975 seconds, giving a 31.62x speedup over $P = 2$). At 512 processes, computation takes only 239 ms, but the speedup is slightly worse, giving a 26.16x speedup over $P = 2$.
+**Total time and speedup.** For $N = 2^{26}$ and Random input, total time is fastest at 128 processes (0.1975 seconds, giving a 31.62x speedup over $P = 2$). At 512 processes, total time is about 239 ms, giving a lower speedup of 26.16x over $P = 2$.
 
 **Weak scaling.** In weak scaling ($N/P = 2^{17} = 131,072$ elements per process), computation stays relatively constant as the number of processes increased, except for Reverse Sorted input, which instead increased up to 12ms at 512 processes from 4ms at 2 processes. This increase may reflect additional overhead from coordinating work across more processes and nodes, along with variation in the sorting workload. However, communication increased significantly for number of processors greater than 32 due to the communication costs across nodes. Communication clearly dominates the runtime for runs with more than 32 processes. 
 
@@ -837,9 +846,9 @@ The three runs differ significantly for lower Ns, namely N = 2^18 and 2^20, wher
 
 ## 6. Team Plots 
 
-The 18 team plots are grouped into five figures below. Note that the strong-scaling figure and the comp_large and total weak-scaling figures have a second row, zoomed into P = 32 to P = 512 or without merge, to make the graphs more readable, as lines would otherwise be squashed together.
+The 18 required team plots are grouped into five figures below: three strong-scaling time plots, three speedup plots, and twelve weak-scaling plots. Each required plot compares all four algorithms. Weak scaling covers all four input types and all five input sizes, with one plot of four algorithm lines for each input type and timing region. Note that the strong-scaling figure and the comp_large and total weak-scaling figures have a second row, zoomed into P = 32 to P = 512 or without merge, to make the graphs more readable, as lines would otherwise be squashed together.
 
-All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb). Computation and communication times are the maximum time per rank, averaged over three runs. The total time is derived from their sort region for radix and sample, while for bitonic and merge, the team notebook estimates it as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so the total time is an estimate. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
+All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb). Computation and communication times are the maximum time per rank, averaged over three runs. Total time comes from the sorting region for radix and sample. For the saved bitonic and merge profiles, the team notebook estimates it as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so bitonic and merge total times and their total speedups are estimates, even though the plot axes say maximum time per rank. The notebook excludes communication inside correctness_check. Bitonic Sections 4-5 instead use directly measured MPI_Wtime values. The individual merge plots use the fastest repeat, while the team plots average all three. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
 
 **Strong scaling**
 
@@ -852,7 +861,7 @@ because rank 0 still performs the final merge. Bitonic continues to improve,
 but the number of exchange-and-merge rounds increases from 1 at two processes
 to 45 at 512 processes. This adds communication and limits the improvement.
 At 512 processes, bitonic has lower measured communication time than radix
-and sample. The total-time graph places bitonic lowest at
+and sample. The estimated total-time graph places bitonic lowest at
 256 and 512 processes. In the direct bitonic measurements from Section 4,
 total time decreases from 2.951667 seconds at two processes to 0.173767 seconds
 at 256 and 0.173068 seconds at 512. The last step improves by only about 0.4%,
@@ -865,11 +874,12 @@ process count beyond 256 gives very little additional improvement.
 
 Speedup is $T(2)/T(P)$, using Random input with $N = 2^{26}$.
 Each algorithm is compared with its own two-process time, so its speedup
-at $P = 2$ is 1. The dashed line shows ideal speedup of $P/2$.
+at $P = 2$ is 1. The dashed line shows ideal speedup of $P/2$ for computation and total time.
+For communication, it marks 1x, meaning no change from the two-process time.
 
 **Computation speedup**
 
-Radix and sample scale best, reaching 165.12x and 197.69x at 512 processes. Radix handles fewer elements per process in each digit pass. Sample sorts its local input and then merges the sorted runs it receives. Bitonic reaches 96.91x, but needs more exchange and merge rounds as processes increase. Merge levels off near 4x because rank 0 still
+Radix and sample scale best, reaching 165.12x and 197.69x at 512 processes. Radix handles fewer elements per process in each digit pass. Sample sorts its local input and then merges the sorted runs it receives. Bitonic reaches 96.91x in the Caliper-based team plot, compared with 95.51x from MPI_Wtime in Section 5. These timers cover slightly different boundaries around the same work. Bitonic needs more exchange and merge rounds as processes increase. Merge levels off near 4x because rank 0 still
 performs the final merge of all elements.
 
 **Communication speedup**
@@ -885,7 +895,7 @@ includes waiting, so it is not expected to follow the ideal line.
 **Total speedup**
 
 The runs use, at most, 32 processes per node on Grace. Runs
-with $P <=  32$ use one node, while $P > 32$ split P evenly between the min number of nodes. Communication between nodes goes over the network, adding costs
+with $P \leq 32$ use one node, while larger runs use 32 processes per node. Communication between nodes goes over the network, adding costs
 that can reduce the benefit from splitting the computation across more
 processes. Radix and sample still improve after moving to multiple nodes.
 Radix reaches its best total speedup of 11.31x at 256 processes, while
@@ -893,22 +903,22 @@ sample peaks at 14.57x with 128 processes, before both become slower.
 Their all-to-all exchanges involve more processes as $P$ increases, which
 can help explain this decline. Merge peaks at 3.86x with 256 processes,
 then becomes slower at 512. Bitonic continues improving to its best
-speedup of 17.72x at 512 processes, the highest of the four.
+estimated speedup of 17.72x at 512 processes, the highest of the four in this plot. The direct bitonic measurements in Sections 4-5 give 17.05x. The difference comes from how total time is measured, and the direct measurements show very little improvement from 256 to 512 processes.
 
 **Weak scaling: comp**
 
 ![Team weak scaling, comp_large](algos/plots/team_weak_comp_large.png)
 
-Pictured are two sets of weak scaling plots for computation time, with the bottom set excluding merge sort to improve the visual clarity. We hope to see a somewhat flat curve as we increase both N and P. Sample sort maintained relatively consistent computation times as both N and P increased, while the other algorithms exhibited a more noticeable upward trend. Merge sort scaled the worst computationally by far, showing a particularly large increase in computation time for Random input compared to the other input types. This is because Merge sort eventually sends all data to rank 0, which must perform a large number of comparisons regardless of how many processors are allocated. Sample, Bitonic, and Merge sort also performed noticeably better (nearly an order of magnitude) on sorted and reverse-sorted inputs compared to random and perturbed inputs. Radix sort, on the other hand, appeared largely unaffected by input type, since the algorithm sorts data based on individual digits or bits rather than comparisons between elements. Bitonic sort also scaled worse than Sample sort, particularly for Random and perturbed inputs. This is partly because Bitonic sort requires an increasing number of compare-and-exchange stages as the number of processors grows, limiting the computational benefits of distributing the data across additional processors.
+The bottom row leaves out merge sort so the other curves are easier to see. Both N and P increase, keeping N/P = 2^17. Sample has relatively flat computation time, although ReverseSorted rises at 512 processes. Merge grows much more because rank 0 must merge all N elements, and N increases with P. Bitonic also takes longer because the number of exchange-and-merge rounds grows from 1 to 45. The local input size stays fixed, but each rank repeats the merge work more times. Sorted and ReverseSorted generally take less computation than Random for bitonic, sample, and merge. The size of this difference depends on the algorithm and process count; it is not always an order of magnitude. Radix varies less by input type because it uses the same four digit passes.
 
 **Weak scaling: comm**
 
 ![Team weak scaling, comm](algos/plots/team_weak_comm.png)
 
-All four algorithms exhibited a similar upward trend in communication time as N and P increased. However, Radix and Sample sort generally had higher communication times than Bitonic and Merge sort. This is because Radix and Sample sort incur greater communication overhead during data exchange and redistribution due to the expensive All-to-All MPI calls. Communication costs appear to be the same for different input types.
+Communication time generally increases as N and P increase. At 512 processes, radix and sample take more communication time than bitonic and merge. Their all-to-all exchanges can add overhead as more ranks participate, while bitonic exchanges with one partner in each round. MPI timings also include waiting, so the plots do not separate transfer costs from load imbalance. Input type still matters: sample communication at 512 processes is about 0.22 seconds for 1% perturbed and 0.40 seconds for ReverseSorted. The trends are similar across inputs, but the times are not the same.
 
 **Weak scaling: total**
 
 ![Team weak scaling, total](algos/plots/team_weak_total.png)
 
-For Merge sort, computation dominated total execution time at higher N and P, while for Bitonic, Sample, and Radix, communication dominated at higher N and P and becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. There was some variation with how algorithms behaved with different input types at small N and P. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs by far. At the largest tested weak-scaling point, Bitonic had the lowest total time for each input type, followed by Sample sort, except for ReverseSorted, where Merge sort is second. These comparisons are subject to the timing differences described at the start of this section.
+For Merge sort, computation dominated total execution time at higher N and P, while for Bitonic, Sample, and Radix, communication dominated at higher N and P and becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. There was some variation with how algorithms behaved with different input types at small N and P. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs by far. At the largest tested weak-scaling point, Bitonic had the lowest estimated total time for each input type, followed by Sample sort, except for ReverseSorted, where Merge sort is second. These comparisons are subject to the timing differences described at the start of this section.
