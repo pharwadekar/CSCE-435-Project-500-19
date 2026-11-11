@@ -34,8 +34,6 @@ We will use Slack as our communication channel for sharing the status of our wor
 
 ### 2b. Pseudocode for each parallel algorithm
 
-- For MPI programs, include MPI calls you will use to coordinate between processes.
-
 For all the implementations:
 - N is the total number of elements.
 - P is the number of MPI ranks.
@@ -296,104 +294,11 @@ Using Caliper, we will measure the following parameters: total time, i.e. main m
 
 ### 3a. Caliper instrumentation
 
-Please use the caliper build `/scratch/group/csce-435-f26/Caliper/caliper/share/cmake/caliper`
-(same as lab2 build.sh) to collect caliper files for each experiment you run.
-
-Your Caliper annotations should result in the following calltree
-(use `Thicket.tree()` to see the calltree):
-
-```
-main
-|_ data_init_X      # X = runtime OR io
-|_ comm
-|    |_ comm_small
-|    |_ comm_large
-|_ comp
-|    |_ comp_small
-|    |_ comp_large
-|_ correctness_check
-```
-
-Required region annotations:
-
-- `main` - top-level main function.
-  - `data_init_X` - the function where input data is generated or read in from file. Use _data_init_runtime_ if you are generating the data during the program, and _data_init_io_ if you are reading the data from a file.
-  - `correctness_check` - function for checking the correctness of the algorithm output (e.g., checking if the resulting data is sorted).
-  - `comm` - All communication-related functions in your algorithm should be nested under the `comm` region.
-    - Inside the `comm` region, you should create regions to indicate how much data you are communicating (i.e., `comm_small` if you are sending or broadcasting a few values, `comm_large` if you are sending all of your local values).
-    - Notice that auxillary functions like MPI_init are not under here.
-  - `comp` - All computation functions within your algorithm should be nested under the `comp` region.
-    - Inside the `comp` region, you should create regions to indicate how much data you are computing on (i.e., `comp_small` if you are sorting a few values like the splitters, `comp_large` if you are sorting values in the array).
-    - Notice that auxillary functions like data_init are not under here.
-  - `MPI_X` - You will also see MPI regions in the calltree if using the appropriate MPI profiling configuration (see **Builds/**). Examples shown below.
-
-All functions will be called from `main` and most will be grouped under either `comm` or `comp` regions, representing communication and computation, respectively. You should be timing as many significant functions in your code as possible. **Do not** time print statements or other insignificant operations that may skew the performance measurements.
-
-### **Nesting Code Regions Example** - all computation code regions should be nested in the "comp" parent code region as following:
-
-```
-CALI_MARK_BEGIN("comp");
-CALI_MARK_BEGIN("comp_small");
-sort_pivots(pivot_arr);
-CALI_MARK_END("comp_small");
-CALI_MARK_END("comp");
-
-# Other non-computation code
-...
-
-CALI_MARK_BEGIN("comp");
-CALI_MARK_BEGIN("comp_large");
-sort_values(arr);
-CALI_MARK_END("comp_large");
-CALI_MARK_END("comp");
-```
-
-### **Calltree Example**:
-
-```
-# MPI Mergesort
-4.695 main
-├─ 0.001 MPI_Comm_dup
-├─ 0.000 MPI_Finalize
-├─ 0.000 MPI_Finalized
-├─ 0.000 MPI_Init
-├─ 0.000 MPI_Initialized
-├─ 2.599 comm
-│  ├─ 2.572 MPI_Barrier
-│  └─ 0.027 comm_large
-│     ├─ 0.011 MPI_Gather
-│     └─ 0.016 MPI_Scatter
-├─ 0.910 comp
-│  └─ 0.909 comp_large
-├─ 0.201 data_init_runtime
-└─ 0.440 correctness_check
-```
+All four algorithms use the required Caliper regions, as seen in the calltrees in 3c.
 
 ### 3b. Collect Metadata
 
-Have the following code in your programs to collect metadata:
-
-```
-adiak::init(NULL);
-adiak::launchdate();    // launch date of the job
-adiak::libraries();     // Libraries used
-adiak::cmdline();       // Command line used to launch the job
-adiak::clustername();   // Name of the cluster
-adiak::value("algorithm", algorithm); // The name of the algorithm you are using (e.g., "merge", "bitonic")
-adiak::value("programming_model", programming_model); // e.g. "mpi"
-adiak::value("data_type", data_type); // The datatype of input elements (e.g., double, int, float)
-adiak::value("size_of_data_type", size_of_data_type); // sizeof(datatype) of input elements in bytes (e.g., 1, 2, 4)
-adiak::value("input_size", input_size); // The number of elements in input dataset (1000)
-adiak::value("input_type", input_type); // For sorting, this would be choices: ("Sorted", "ReverseSorted", "Random", "1_perc_perturbed")
-adiak::value("num_procs", num_procs); // The number of processors (MPI ranks)
-adiak::value("scalability", scalability); // The scalability of your algorithm. choices: ("strong", "weak")
-adiak::value("group_num", group_number); // The number of your group (integer, e.g., 1, 10)
-adiak::value("implementation_source", implementation_source); // Where you got the source code of your algorithm. choices: ("online", "ai", "handwritten").
-```
-
-They will show up in the `Thicket.metadata` if the caliper file is read into Thicket.
-
-### **See the `Builds/` directory to find the correct Caliper configurations to get the performance metrics.** They will show up in the `Thicket.dataframe` when the Caliper file is read into Thicket.
+All four programs record the required Adiak metadata.
 
 ### 3c. Calltrees
 
@@ -932,18 +837,9 @@ The three runs differ significantly for lower Ns, namely N = 2^18 and 2^20, wher
 
 ## 6. Team Plots 
 
-Make combined plots for all the algorithms so we can see the trends across algorithms 
-
-  - For each of comp_large, comm, and total time:
-    - Strong scaling time plots for random input type for the largest input size(1 plot - 4 lines each)
-    - Strong scaling speedup plot for random input type for the largest input size (1 plots - 4 lines)
-    - Weak scaling plots for all input types for all the input sizes(1 plot - 4 lines)
-
 In total this is 18 plots: three strong-scaling time plots, three
 strong-scaling speedup plots, and twelve weak-scaling plots. These are grouped
 into five figures below. Each subplot compares all four algorithms.
-
-Please include analysis and explanations for the trends observed in the plots.
 
 All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb); note the logarithmic scales. Computation and communication times are the maximum time per rank, averaged over three runs. The team notebook estimates total time as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so total time is an estimate. Note however that the comm of sample and radix sort also includes the communication of their correctness checks, which bitonic and merge exclude. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
 
@@ -1019,17 +915,3 @@ All four algorithms exhibited a similar upward trend in communication time as \(
 ![Team weak scaling, total](algos/plots/team_weak_total.png)
 
 For Merge sort, computation dominated total execution time at higher \(N\) and \(P\), resulting in a larger increase in total time compared to the other algorithms. Computation also dominated for random inputs at smaller scales. In contrast, communication became the dominant component for Bitonic, Sample, and Radix sort as \(N\) and \(P\) increased, suggesting that communication overhead becomes a greater bottleneck at larger scales. Radix sort also showed relatively little variation in total execution time across different input types. For Bitonic and Sample sort, random and perturbed inputs resulted in higher total times at smaller scales compared to sorted and reverse-sorted inputs. However, input type had less influence at larger scales as communication became the dominant factor. Merge sort showed the highest total execution times for random inputs. At the largest tested weak-scaling point, Bitonic had the lowest estimated total time for each input type, followed by Sample sort. These comparisons are subject to the timing differences described at the start of this section.
-
-## 7. Presentation
-
-Please include the Plots from section 6 in your presentation. 
-
-
-## 8. Final Report
-
-Submit a zip named `TeamX.zip` where `X` is your team number. The zip should contain the following files:
-
-- Algorithms: Directory of source code of your algorithms.
-- Data: All `.cali` files used to generate the plots separated by algorithm/implementation.
-- Jupyter notebook: The Jupyter notebook(s) used to generate the plots for the report.
-- Report.md
