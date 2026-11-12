@@ -533,15 +533,28 @@ Input generation uses the team's `algos/shared_funcs.cpp`, the same as the other
 The `comp` region measures the computation performed by the algorithm, with `comp_large` capturing the main operations such as local sorting, partitioning elements into buckets, and sorting received elements. The `comm` region measures the total time spent on MPI communication, including both smaller collective operations (`comm_small`, such as `MPI_Bcast` and `MPI_Alltoall`) and large-scale data redistribution (`comm_large`, primarily `MPI_Alltoallv`). We report `comp_large` and `comm` to compare computation and communication costs, along with `total_time`, calculated by excluding data initialization and correctness checking from the overall runtime.
 
 **Total time for the largest input.**
- The table below shows the total time for N = $2^{26}$. Best P is the process count with the lowest average runtime, and speedup is relative to the two-process time $T(2)$.
 
+The table below shows the total time for \(N = 2^{26}\). Best P is the process count with the lowest runtime, and speedup is relative to the two-process time \(T(2)\).
 
-| Input type       | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
-| ---------------- | ------------- | ------ | ------------------ | ------------ | --------------- |
-| Sorted           | 2.015355      | 32     | 0.125073           | 16.11        | 0.226981        |
-| Random           | 6.245247      | 128    | 0.197516           | 31.62        | 0.238689        |
-| ReverseSorted    | 1.639194      | 32     | 0.128537           | 12.75        | 0.374152        |
-| 1% perturbed | 5.209676      | 128    | 0.165329           | 31.51        | 0.286539        |
+| Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
+|---|---:|---:|---:|---:|---:|
+| Sorted | 0.563 | 32 | 0.044 | 12.93 | 0.314 |
+| Random | 2.866 | 256 | 0.145 | 19.78 | 0.238 |
+| ReverseSorted | 0.476 | 32 | 0.043 | 11.03 | 0.372 |
+| 1% perturbed | 2.165 | 64 | 0.095 | 22.82 | 0.191 |
+
+The optimal processor count was P = 32 for Sorted and ReverseSorted inputs, P = 64 for Perturbed, and P = 256 for Random. Random and Perturbed inputs benefited from more processors because their higher computational costs allowed additional parallelism to outweigh communication overhead. The best speedups ranged from 11.03 for ReverseSorted to 22.82 for Perturbed. At P = 512, runtime increased for all input types, suggesting that communication overhead outweighed further computational savings.
+
+The table below shows the per-rank computation time (`comp_large`) for \(N = 2^{26}\) and \(P = 512\).
+
+| Input type | Min time/rank (s) | Max time/rank (s) | Avg time/rank (s) | Total time (s) | Variance time/rank |
+|---|---:|---:|---:|---:|---:|
+| Sorted | 0.001051 | 0.001304 | 0.001122 | 0.574558 | 1.981810e-09 |
+| Random | 0.011885 | 0.013968 | 0.012529 | 6.414830 | 9.463070e-08 |
+| ReverseSorted | 0.000852 | 0.001081 | 0.000958 | 0.490682 | 1.633710e-09 |
+| 1% perturbed | 0.004537 | 0.009271 | 0.006047 | 3.096100 | 5.257850e-07 |
+
+The second table shows per-rank `comp_large` timings at N = 2^26 and P = 512. Random input had the highest computation time, followed by Perturbed, Sorted, and ReverseSorted. For Random input, the maximum computation time was only 1.11 times the average, while Perturbed showed somewhat greater imbalance at 1.53 times the average. Overall, sample sort distributed computational work effectively across ranks, even at P = 512.
 
 ### 4g. Merge sort evaluation - Philipp Zhuravlev
 
@@ -773,38 +786,56 @@ The plots below show computation time (`comp_large`), communication time (`comm`
 
 ### Sample sort figures and analysis
 
-The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for sample sort.
+The graphs below show computation time (`comp_large`), communication time (`comm`), and total time for sample sort. Strong scaling results will be discussed, followed by speedup and weak scaling results.
 
-**Computation.** Computation showed a clear downwards linear trend as the number of processors increased. However, one abnormality can be seen for the Reverse Sorted input at $P=64$, when the number of processes requires a second node, at which the computation time increases slightly.
-Also, the Perturbed and Randomly generated inputs are noticeably slower than the Sorted and Reverse Sorted inputs. The initial local sort uses `std::sort`, which can handle already ordered data efficiently, while random and perturbed data may require more element rearrangements. The input distribution also affects sample selection, pivot quality, and how evenly elements are distributed among buckets. These factors influence both the amount of sorting required after `MPI_Alltoallv` and the resulting computation time.
+**Computation** 
 
-**Communication.** Communication shows two clear trends based on node boundaries. Analyzing for $N = 2^{26}$ and Random input:
-- On a single node $(2 <= P <= 32)$, ranks communicate through shared memory. As process count increases, each rank sends smaller messages, so communication time drops from 0.0574 seconds at $P = 2$ down to 0.0187 seconds at $P = 32$.
-- Across multiple nodes $(64 <= P <= 512)$, messages must travel over the InfiniBand network. Network latency and synchronization in `MPI_Alltoallv` and `comm_small` cause communication time to rise back up to 0.1135 seconds at 512 processes.
+![Sample comp_large, strong scaling](algos/sample_sort/analysis/plots/comp_large_strong.png)
 
-**Total time and speedup.** For $N = 2^{26}$ and Random input, total time is fastest at 128 processes (0.1975 seconds, giving a 31.62x speedup over $P = 2$). At 512 processes, total time is about 239 ms, giving a lower speedup of 26.16x over $P = 2$.
+Computation showed a clear downwards trend as the number of processors increased, with little difference in the quality of the trend between different input types. 
+Also, the Perturbed and Randomly generated inputs are noticeably slower than the Sorted and Reverse Sorted inputs. The initial local sort uses `std::sort`, a quicksort implementation, which can handle ordered data efficiently, while random and perturbed data may require more element rearrangements. The input distribution also affects sample selection, pivot quality, and how evenly elements are distributed among buckets. These factors influence both the amount of sorting required after `MPI_Alltoallv` and the resulting computation time.
+Overall, the algorithm had the best computation time on reverse-sorted data, followed by sorted and perturbed data, while random data resulted in the slowest computation.
 
-**Weak scaling.** In weak scaling ($N/P = 2^{17} = 131,072$ elements per process), computation stays relatively constant as the number of processes increased, except for Reverse Sorted input, which instead increased up to 12ms at 512 processes from 4ms at 2 processes. This increase may reflect additional overhead from coordinating work across more processes and nodes, along with variation in the sorting workload. However, communication increased significantly for number of processors greater than 32 due to the communication costs across nodes. Communication clearly dominates the runtime for runs with more than 32 processes. 
 
-**Computation (comp_large): strong scaling across problem sizes**
 
-![Sample comp_large, strong scaling](algos/sample_sort/analysis/plots/combined_strong_scaling_comp_large.png)
+**Communication** 
 
-**Communication (comm): strong scaling across problem sizes**
+![Sample comm, strong scaling](algos/sample_sort/analysis/plots/comm_strong.png)
 
-![Sample comm, strong scaling](algos/sample_sort/analysis/plots/combined_strong_scaling_comm.png)
+Communication for random, sorted, and reverse sorted data followed a similar trend. The times was low for $P <= 32$, and seemed to decrease as P increased to 32. This is because the increased number of processes mean that the size of the data that must be sent by each rank is smaller. 
+However, there is a large jump in communication times at $P = 64$ since two nodes are required instead of just one, adding network communication time to messages between the nodes. As a result, as we further increase the number of processes, the communication time continues to rise. 
 
-**Total algorithm time: strong scaling across problem sizes**
+On the other hand, the communication time for sorting the perturbed data diverged from the other input types as we increaased the input size. The time for small P was high, nearly reaching 0.9s for $N = 2^{26}$ and $P = 2$, and decreased as P increased to 32. 
+Further investigation showed that this was primarily due to increased time spent in `MPI_Bcast`, likely caused by computational load imbalance between ranks. Since perturbed data contains randomly displaced elements, some ranks may receive more disordered portions of the input than others, resulting in differences in local sorting time. Ranks that finish sorting earlier may then spend more time waiting during collective communication. As the number of processors increases, each rank handles fewer elements, potentially reducing these synchronization delays and the resulting communication time.
 
-![Sample total time, strong scaling](algos/sample_sort/analysis/plots/combined_strong_scaling_total_time.png)
 
-**Strong scaling speedup at $N = 2^{26}$**
+**Total time** 
 
-![Sample strong scaling speedup](algos/sample_sort/analysis/plots/combined_speedup.png)
+![Sample total time, strong scaling](algos/sample_sort/analysis/plots/total_strong.png)
 
-**Weak scaling with $N/P = 2^{17}$**
+For total sorting time, we can observe an interesting change in the type of trend as we increase the input size. 
+For $N=2^{18}$, the time starts low for small P, and sharply increases once multiple nodes start to be used at $P = 64$. This follows the trend for the communication time.  
+However, for $N=2^{22}$, we can see a U-shaped pattern for random and perturbed data where the total time is high for small and large P. 
+At $N=2^{26}$, the trends for all input sizes closely follow the plot for computation, with a smaller but significant increase at higher P due to communication costs. 
+Therefore, we can see that computation generally dominates as the input size increases, while communication dominates for small input size. 
+We also can see that random and perturbed data perform worse than sorted and reverse sorted data at smaller N and P. However, at $N=2^{26}$ and $P=512$, we see that perturbed data performs the best, followed by random, sorted, and reverse sorted data, which performed the worst. 
 
-![Sample weak scaling](algos/sample_sort/analysis/plots/combined_weak_scaling.png)
+**Speedup**
+
+![Sample strong scaling speedup](algos/sample_sort/analysis/plots/speedup.png)
+
+At $N=2^{26}$, computation speedup for reverse sorted and sorted data actually surpasses the ideal line, while perturbed and random data are slightly below it. This could be due to an overperformance at $P=2$ inflating the speedup for the other measurements. 
+
+For communication, the speedup for perturbed data is much higher than the rest, and peaks at roughly 15x speedup at $P=32$ before falling off after multiple nodes are needed. Again, the added network communication time for multiple nodes significantly decreases the ability for further speedup. For all input types besides perturbed, communication speedup crashes down to less than 1x as we increase P to 512.
+
+We can see that the total speedup follows a similar pattern to the communication speedup, but with random and perturbed input peaking at around 20x speedup at $P=64$, and decreasing to roughly 12x speedup at $P=512$. Sorted and reverse sorted data peak at a speedup of roughly 12x at $P=32$ and decrease to roughly 2x speedup at $P=512$.
+
+**Weak scaling** 
+
+![Sample weak scaling](algos/sample_sort/analysis/plots/weak.png)
+
+In weak scaling ($N/P = 2^{17} = 131,072$ elements per process), computation stays relatively constant as the number of processes increased, except for random input, which instead increased steadily as P increased, and perturbed input, which jumped at the boundary from one node to multiple. This increase may reflect additional overhead from coordinating work across more processes and nodes. 
+However, the trend for communication was much more clear. Communication times increased significantly as we increased N and P for number of processors greater than 32 due to the communication costs across nodes, as well as the increased size of messages. Communication clearly dominates the total runtime for runs with more than 32 processes, as the total weak scaling plot is very similar to the communication weak scaling plot.
 
 ### Merge sort figures and analysis
 
