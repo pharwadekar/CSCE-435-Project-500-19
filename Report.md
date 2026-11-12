@@ -393,29 +393,33 @@ Job 20161498 reported PASS. Generated using Thicket v2026.1.1 from
 ```
 
 #### Sample Sort
-Run on Grace: N = 2^20, P = 4, type = Random, Avg time/rank (sec).
+Run on Grace: N = 2^20, P = 32, type = Random, Max time/rank (sec).
 
 ```text
-0.287 main
-├─ 0.000 MPI_Comm_dup
-├─ 0.000 MPI_Finalize
-├─ 0.000 MPI_Finalized
-├─ 0.000 MPI_Initialized
-├─ 0.000 MPI_Allreduce
-├─ 0.063 MPI_Allreduce
-├─ 0.014 comm
-│  ├─ 0.012 comm_small
-│  │  ├─ 0.001 MPI_Gather
-│  │  ├─ 0.002 MPI_Bcast
-│  │  ├─ 0.000 MPI_Alltoall
-│  │  └─ 0.009 MPI_Allgather
-│  └─ 0.001 comm_large
-│     └─ 0.001 MPI_Alltoallv
-├─ 0.196 comp
-│  ├─ 0.196 comp_large
-│  └─ 0.000 comp_small
-├─ 0.011 data_init_runtime
+0.033 main
+├─ 0.000 data_init_runtime
+├─ 0.032 sort
+│  ├─ 0.030 comm
+│  │  ├─ 0.029 comm_small
+│  │  │  ├─ 0.023 MPI_Barrier
+│  │  │  ├─ 0.000 MPI_Gather
+│  │  │  ├─ 0.017 MPI_Bcast
+│  │  │  └─ 0.000 MPI_Alltoall
+│  │  └─ 0.001 comm_large
+│  │     └─ 0.001 MPI_Alltoallv
+│  └─ 0.003 comp
+│     ├─ 0.003 comp_large
+│     └─ 0.000 comp_small
 └─ 0.001 correctness_check
+   └─ 0.001 comm
+      └─ 0.001 comm_small
+         ├─ 0.000 MPI_Allgather
+         └─ 0.001 MPI_Allreduce
+0.000 MPI_Finalize
+0.000 MPI_Initialized
+0.000 MPI_Finalized
+0.000 MPI_Comm_dup
+
 ```
 
 ## 4. Individual Performance Evaluation
