@@ -292,7 +292,7 @@ We will do this comparison of each of the algorithms and inputs based on the siz
 
 #### Measurements and Comparison
 
-We measure computation (comp_large), communication (comm), and total sorting time. Maximum process time shows how long the slowest process takes; summed process time is reported separately and is not elapsed time. Each configuration is run three times. The team plots average the three per-run maximum times, while the individual merge plots use the fastest run. Bitonic also records minimum, mean, sum, and variance across processes using MPI_Wtime. The timing methods used for each analysis are described in Sections 4 and 6.
+We measure computation (comp_large), communication (comm), and total sorting time. Maximum process time shows how long the slowest process takes; summed process time is reported separately and is not elapsed time. Each configuration is run three times. The team plots average the three per-run maximum times, while the individual merge and sample plots use the fastest run. Bitonic also records minimum, mean, sum, and variance across processes using MPI_Wtime. The timing methods used for each analysis are described in Sections 4 and 6.
 
 
 ### 3a. Caliper instrumentation
@@ -599,10 +599,6 @@ Each timing region has five strong-scaling time plots, one speedup plot at
 N=2^26, and one weak-scaling plot. This gives 21 plots per algorithm, with
 four input-type curves in each plot.
 
-The sample and radix individual results below differ from the updated team
-results in Section 6. Their saved individual analyses use different timing
-methods and earlier results, so use Section 6 for comparisons across algorithms.
-
 ### Bitonic sort figures and analysis
 
 The below graphs show computation, communication, and total time for bitonic
@@ -879,7 +875,7 @@ The three runs differ significantly for lower Ns, namely N = 2^18 and 2^20, wher
 
 The 18 required team plots are grouped into five figures below: three strong-scaling time plots, three speedup plots, and twelve weak-scaling plots. Each required plot compares all four algorithms. Weak scaling covers all four input types and all five input sizes, with one plot of four algorithm lines for each input type and timing region. Note that the strong-scaling figure and the comp_large and total weak-scaling figures have a second row, zoomed into P = 32 to P = 512 or without merge, to make the graphs more readable, as lines would otherwise be squashed together.
 
-All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb). Computation and communication times are the maximum time per rank, averaged over three runs. Total time comes from the sorting region for radix and sample. For the saved bitonic and merge profiles, the team notebook estimates it as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so bitonic and merge total times and their total speedups are estimates, even though the plot axes say maximum time per rank. The notebook excludes communication inside correctness_check. Bitonic Sections 4-5 instead use directly measured MPI_Wtime values. The individual merge plots use the fastest repeat, while the team plots average all three. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
+All the graphs below were generated using the [team analysis notebook](algos/team_analysis.ipynb). Computation and communication times are the maximum time per rank, averaged over three runs. Total time comes from the sorting region for radix and sample. For the saved bitonic and merge profiles, the team notebook estimates it as main minus data_init_runtime and correctness_check, each taken as the maximum over all ranks. These maxima can come from different ranks, so bitonic and merge total times and their total speedups are estimates, even though the plot axes say maximum time per rank. The notebook excludes communication inside correctness_check. Bitonic Sections 4-5 instead use directly measured MPI_Wtime values. The individual merge and sample plots use the fastest repeat, while the team plots average all three. Strong scaling uses Random input at N = 2^26, while weak scaling uses the five combinations where N/P = 2^17, i.e. N = 2^18 at P = 2, 2^20 at P = 8, 2^22 at P = 32, 2^24 at P = 128 and 2^26 at P = 512.
 
 **Strong scaling**
 
