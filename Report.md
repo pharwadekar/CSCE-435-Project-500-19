@@ -508,23 +508,23 @@ run. Variance shows how much the process timings differ within a run.
 
 ### 4e. Radix sort evaluation - Brook Asnake
 
-**Procedure.** Radix sort was tested on Grace with 3 runs per combination (540 Caliper files total). We implemented a 32-bit integer LSD radix sort using 4 passes of 8-bit digits (radix = 256). Runs with 2–32 processes ran on a single node (up to 48 cores), while 64–512 processes ran across multiple nodes. Data generation uses `algos/shared_funcs.cpp` with SplitMix64 and seed 49 so inputs stay consistent across process counts.
+**Procedure.** Radix sort was tested on Grace with 3 runs per combination. Radix sort was implemented using 4 passes of 8-bit digits (radix = 256). Grace's standard compute nodes have 48 cores. We used 1 node for 2–32 processes and 32 processes per node for 64–512 processes. Data generation uses `algos/shared_funcs.cpp` with SplitMix64 and seed 49 so inputs stay consistent across process counts.
 
 **Measurements.**
 - `comp_large`: Local histogram counting, scattering elements into send buffers, and placing received elements into local arrays.
 - `comp_small`: Local prefix sums to calculate global bucket offsets.
 - `comm_small`: Presort barrier, exchanging digit counts with `MPI_Allgather`, and exchanging bucket sizes with `MPI_Alltoall`.
 - `comm_large`: Redistributing elements and target positions across ranks with `MPI_Alltoallv`.
-- `total_time`: Total sorting time (`main` minus `data_init_runtime` and `correctness_check`). All measurements use maximum rank time (`Max time/rank`).
+- `total_time`: Time in the `sorting` region, excluding data initialization and correctness checking. All measurements use maximum rank time (`Max time/rank`), averaged over three runs. Communication measurements include only the sorting region's communication, excluding correctness checking.
 
 **Total time for the largest input.** The table below shows the total runtime for N = $2^{26}$. Best P is the process count with the lowest runtime, and speedup is relative to $T(2)$.
 
 | Input type | T(2), seconds | Best P | Best time, seconds | Best speedup | T(512), seconds |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Sorted | 3.492131 | 128 | 0.267106 | 13.07 | 0.371998 |
-| Random | 2.813701 | 128 | 0.219092 | 12.84 | 0.345435 |
-| ReverseSorted | 3.483228 | 128 | 0.263987 | 13.19 | 0.387584 |
-| 1% perturbed | 2.820741 | 128 | 0.227243 | 12.41 | 0.416106 |
+| Sorted | 3.227677 | 128 | 0.287256 | 11.24 | 0.405783 |
+| Random | 2.750500 | 256 | 0.243172 | 11.31 | 0.409353 |
+| ReverseSorted | 3.150433 | 128 | 0.279129 | 11.29 | 0.409726 |
+| 1% perturbed | 2.784903 | 128 | 0.251923 | 11.05 | 0.364641 |
 
 ### 4f. Sample sort evaluation
 
@@ -756,17 +756,13 @@ but the measurements do not show the exact cause of each increase.
 
 ### Radix sort figures and analysis
 
-The plots below show computation time (`comp_large`), communication time (`comm`), and total time for radix sort using maximum time across ranks.
+**Computation:** For $N = 2^{26}$ with Random input, computation time drops from 2.2980s at 2 processes to 0.0139s at 512 processes, a 165.12x speedup. Each rank processes $N/P$ elements in each of the four digit passes. All input types use the same bitwise shifts and counting operations, so the amount of work is less dependent on input order than in comparison sorts.
 
-**Computation.** For $N = 2^{26}$ with Random input, computation time drops from 2.3602s at 2 processes to 0.0136s at 512 processes. This scales almost linearly because each rank only processes $N/P$ elements per pass. Unlike comparison sorts, radix sort does the same bitwise shifts and counting regardless of input order. All four input types scale similarly, though Sorted and ReverseSorted take slightly longer at low process counts because their numbers share upper-byte values, concentrating data into fewer buckets during the local scatter step.
+**Communication:** For $N = 2^{26}$ with Random input, communication time drops from 0.4502s at $P = 2$ to 0.1413s at $P = 32$, while all processes are on one node. This is because less information is being transferred at each rank. At $64 \leq P \leq 512$, the runs span multiple nodes and communication time follows an upward trend, reaching 0.3996s at 512 processes ($N = 2^{26}$). Network transfers limit the benefit of smaller messages explaining the upwards trend as we increase the number of nodes used, this is more noticeable the smaller N is.
 
-**Communication.** Communication shows two clear trends based on node boundaries:
-- On a single node ($2 < P < 32$), ranks communicate through fast shared memory. As process count increases, each rank sends smaller messages, so communication drops from 0.4491s at $P = 2$ down to 0.1198s at $P = 32$.
-- Across multiple nodes ($64 < P < 512$), messages travel across the network using InfiniBand. Network latency and synchronization in `MPI_Alltoallv` cause communication time to rise back up to 0.3359s at 512 processes.
+**Total time and speedup:** For $N = 2^{26}$ with Random input, total time is lowest at 256 processes (0.2432s, an 11.31x speedup over $P = 2$), however there's a lot of variance between inputs. Total time does not decrease at every step, after the switch to multiple nodes at $P \geq 64$ the gains become fewer and even start reversing. At 512 processes, total time actually rises to 0.4094s.
 
-**Total time and speedup.** For $N = 2^{26}$ with Random input, total time is lowest at 128 processes (0.2191s, a 12.84x speedup over $P = 2$). Beyond 128 processes, adding more ranks hurts performance because communication overhead outgrows the computation savings. At 512 processes, computation takes only 13.6 ms, while communication takes 335.9 ms (about 97% of total runtime), dropping speedup to 8.15x.
-
-**Weak scaling.** For weak scaling ($N/P = 2^{17} = 131,072$ elements per process), local computation stays nearly flat between 7–14 ms across all process counts since work per rank is constant. However, total time grows from 0.0098s at $P = 2$ to 0.3454s at $P = 512$ (for Random input) because the collective all-to-all communication costs grow with process count.
+**Weak scaling:** Random input computation time remains between 7.6 and 13.9 ms because work per rank is constant. Total time grows from 0.0112s at $P = 2$ to 0.4094s at $P = 512$, while communication time grows from 0.0034s to 0.3996s. Increasing communication cost prevents total time from staying constant as the problem size and process count grow.
 
 **Computation (comp_large): strong scaling across problem sizes**
 
@@ -914,31 +910,15 @@ For communication, it marks 1x, meaning no change from the two-process time.
 
 **Computation speedup**
 
-Radix and sample scale best, reaching 165.12x and 197.69x at 512 processes. Radix handles fewer elements per process in each digit pass. Sample sorts its local input and then merges the sorted runs it receives. Bitonic reaches 96.91x in the Caliper-based team plot, compared with 95.51x from MPI_Wtime in Section 5. These timers cover slightly different boundaries around the same work. Bitonic needs more exchange and merge rounds as processes increase. Merge levels off near 4x because rank 0 still
-performs the final merge of all elements.
+Radix and sample scale best, reaching 165.12x and 197.69x at 512 processes with bitonic following the same trend, but with far fewer gains. Merge is the most interesting as it sees the fewest changes in computation because of the bottleneck at rank 0 performing the final merge for all elements.
 
 **Communication speedup**
 
-Radix and sample improve at first, then lose speedup at higher process
-counts. Smaller messages can help, but coordinating more processes adds
-cost. Radix repeats its data exchanges four times, while bitonic needs
-more exchange rounds as processes increase. Merge stays near 1x because
-its final transfer still sends $N/2$ elements. A speedup below 1 means
-communication is slower than with two processes. Communication time also
-includes waiting, so it is not expected to follow the ideal line.
+Radix and Sample sort both see speedups up until $P = 32$ after which both start losing their gains, with sample having worse communication time than the baseline. This is because we split into multiple nodes after $P = 32$, and radix & sample both use `all_to_all` communication, making them the most affected by increased networking costs. Both merge & bitonic sort see fewer speedups between processes with bitonic getting worse but staying flat after $P=16$. This is due to them using partner communication which is only done between 1 other rank per round, making them much less dependent on node networking. 
 
 **Total speedup**
 
-The runs use, at most, 32 processes per node on Grace. Runs
-with $P \leq 32$ use one node, while larger runs use 32 processes per node. Communication between nodes goes over the network, adding costs
-that can reduce the benefit from splitting the computation across more
-processes. Radix and sample still improve after moving to multiple nodes.
-Radix reaches its best total speedup of 11.31x at 256 processes, while
-sample peaks at 14.57x with 128 processes, before both become slower.
-Their all-to-all exchanges involve more processes as $P$ increases, which
-can help explain this decline. Merge peaks at 3.86x with 256 processes,
-then becomes slower at 512. Bitonic continues improving to its best
-estimated speedup of 17.72x at 512 processes, the highest of the four in this plot. The direct bitonic measurements in Sections 4-5 give 17.05x. The difference comes from how total time is measured, and the direct measurements show very little improvement from 256 to 512 processes.
+Radix and Sample both see the strongest initial speedups up until $P = 32$ where all processes are on a single node. Once the processes are split between multiple nodes, both algorithms see smaller speedup gains, until they eventually lose significant speedup gains at $P = 512$. Bitonic sort on the other hand continues to see total speedup gains up until $P=512$ due to its computation gain with relatively lesser communication losses compared to its ideal as opposed to radix & sample. Merge sort stays pretty flat throughout seeing much less speedup gains as process increase due to the bottleneck at rank 0 merging all elements. 
 
 **Weak scaling: comp**
 
